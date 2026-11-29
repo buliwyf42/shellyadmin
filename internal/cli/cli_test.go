@@ -3,6 +3,7 @@ package cli
 import (
 	"net/http"
 	"net/http/httptest"
+	"strings"
 	"testing"
 )
 
@@ -127,5 +128,30 @@ func TestGetAuthFailureMessage(t *testing.T) {
 	msg := c.get("/api/devices", &[]deviceRow{})
 	if msg == "" {
 		t.Fatal("expected an auth-failure message on HTTP 403")
+	}
+}
+
+// TestTableOutputEscapesControlCharacters: device names, models and RPC
+// error text come from the devices. Written raw they let a device send
+// ANSI/OSC sequences to the operator's terminal or forge table rows with a
+// newline. Table output must escape every control character.
+func TestTableOutputEscapesControlCharacters(t *testing.T) {
+	evil := "lamp\x1b]0;pwned\x07\x1b[2J\nfake-row\tcol\x9b"
+	for name, got := range map[string]string{
+		"dash":     dash(evil),
+		"termSafe": termSafe(evil),
+		"scalar":   func() string { s, _ := scalarString(evil); return s }(),
+	} {
+		for _, r := range got {
+			if r < 0x20 || r == 0x7f || (r >= 0x80 && r < 0xa0) {
+				t.Fatalf("%s left control character %U in %q", name, r, got)
+			}
+		}
+		if !strings.Contains(got, `\x1b`) || !strings.Contains(got, "lamp") {
+			t.Fatalf("%s = %q, want printable text with the escape spelled out", name, got)
+		}
+	}
+	if got := termSafe("Küche · plug"); got != "Küche · plug" {
+		t.Fatalf("termSafe changed printable text: %q", got)
 	}
 }
