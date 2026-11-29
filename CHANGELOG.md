@@ -42,6 +42,20 @@ All notable changes to this project will be documented in this file.
   `firmware:write` (or `admin`) for these three actions too, the bulk dry run
   included. Cookie sessions are unchanged.
 
+- **Device credentials followed the stored IP, not the device.** Refresh,
+  firmware, setter and provisioning calls sent a device's Digest credentials
+  to whatever host answered at its stored address, and a refresh could
+  overwrite the row with another device's data. The client now withholds
+  credentials until the host's unauthenticated `/shelly` reports the stored
+  MAC, never answers a 401 on `/shelly` with credentials, and a mismatch is
+  recorded on the row as `identity mismatch` instead. Forgetting a device
+  now also deletes its credential-group assignment, so a later device with
+  the same MAC no longer inherits it. The scan marks known devices that
+  answer on a new address (`ip_changed`, `previous_ip`, badge on the Scan
+  page) before "Add All" moves them. Shelly devices have no cryptographic
+  identity, so a host that deliberately reports the right MAC is still
+  indistinguishable from the device.
+
 ## [1.3.0] - 2026-11-16 — config backup status
 
 ### Added
