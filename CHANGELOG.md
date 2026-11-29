@@ -6,6 +6,25 @@ All notable changes to this project will be documented in this file.
 
 ### Security
 
+- **The redacted backup export leaked credential-group secrets.**
+  `GET /api/backup/export` without `include_secrets` only redacted template
+  JSON. Credential groups went into the bundle with their decrypted `password`
+  and `ha1`, so `shellyadmin-backup-redacted.json` held every group secret in
+  plain text. The redacted export now writes `[redacted]` for both fields.
+  Importing such a bundle keeps the stored value for an existing group and
+  rejects a group that does not exist yet. Treat any redacted backup file
+  exported before this fix as containing live device credentials.
+
+- **Any client could keep the operator locked out of the login.** The
+  failure counter was keyed on the admin account alone, and an expired
+  lockout does not reset it, so 20 failed logins from anywhere followed by
+  one failure per 15 minutes blocked every new login — the correct password
+  got 423 too. The counter and the lockout now apply per account and client
+  address. A source that fails 20 times locks only itself; the per-IP login
+  rate limit and argon2id still bound guessing per source. Behind a reverse
+  proxy, set `SHELLYADMIN_TRUSTED_PROXIES`, otherwise all clients share the
+  proxy's address and the lockout stays account-wide.
+
 - **`settings:write` PATs could reach admin-only authority.** Through
   `POST /api/settings` such a token could enable the MCP listener with a token
   of its own choosing, which unlocks every device and firmware tool. It could
@@ -15,6 +34,13 @@ All notable changes to this project will be documented in this file.
   `mcp_token`, `audit_webhook_url`, `audit_webhook_min_level` or
   `audit_retention_days` through a PAT now requires the `admin` scope; the
   response is 403 with the offending fields. Cookie sessions are unchanged.
+
+- **`devices:write` PATs could install firmware.** `POST /api/firmware/update`
+  requires `firmware:write`, but the device action endpoint
+  (`firmware_update`, `ota_revert`) and the bulk action `set_auto_update`
+  reached the same effect with only `devices:write`. A PAT now needs
+  `firmware:write` (or `admin`) for these three actions too, the bulk dry run
+  included. Cookie sessions are unchanged.
 
 ## [1.3.0] - 2026-11-16 — config backup status
 
