@@ -2,7 +2,10 @@ package services
 
 import (
 	"strings"
+	"sync"
+	"sync/atomic"
 	"testing"
+	"time"
 )
 
 func TestHashPassword_RoundTrip(t *testing.T) {
@@ -82,5 +85,44 @@ func TestIsLegacyParameters(t *testing.T) {
 	}
 	if IsLegacyParameters("$bcrypt$2y$10$ldsmaSGDSGklfsfkl") {
 		t.Errorf("non-argon2id PHC should not be flagged as legacy")
+	}
+}
+
+// TestVerifyPasswordCapsConcurrentDerivations: each derivation allocates the
+// hash's memory parameter (96 MiB), and login runs one per request before any
+// lockout check. Many parallel logins must not run more than
+// maxConcurrentArgon derivations at once.
+func TestVerifyPasswordCapsConcurrentDerivations(t *testing.T) {
+	phc, err := HashPassword("correct-horse")
+	if err != nil {
+		t.Fatalf("HashPassword: %v", err)
+	}
+	var inFlight, peak int32
+	orig := argonIDKey
+	argonIDKey = func(_, _ []byte, _, _ uint32, _ uint8, keyLen uint32) []byte {
+		n := atomic.AddInt32(&inFlight, 1)
+		for {
+			p := atomic.LoadInt32(&peak)
+			if n <= p || atomic.CompareAndSwapInt32(&peak, p, n) {
+				break
+			}
+		}
+		time.Sleep(20 * time.Millisecond)
+		atomic.AddInt32(&inFlight, -1)
+		return make([]byte, keyLen)
+	}
+	t.Cleanup(func() { argonIDKey = orig })
+
+	var wg sync.WaitGroup
+	for i := 0; i < 10; i++ {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			_, _ = VerifyPassword("wrong", phc)
+		}()
+	}
+	wg.Wait()
+	if got := atomic.LoadInt32(&peak); got > maxConcurrentArgon {
+		t.Fatalf("peak concurrent derivations = %d, want <= %d", got, maxConcurrentArgon)
 	}
 }
