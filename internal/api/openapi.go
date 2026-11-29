@@ -307,7 +307,7 @@ func documentedAPIRoutes() []apiRouteDoc {
 		{
 			Method:  http.MethodPost,
 			Path:    "/api/settings",
-			Summary: "Save application settings",
+			Summary: "Save application settings (MCP and audit-log fields require the admin scope for PATs)",
 			Auth:    true,
 			Scope:   "settings:write",
 			Register: func(routes gin.IRoutes, h *Handler) {

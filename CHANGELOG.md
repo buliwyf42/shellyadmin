@@ -4,6 +4,18 @@ All notable changes to this project will be documented in this file.
 
 ## [Unreleased]
 
+### Security
+
+- **`settings:write` PATs could reach admin-only authority.** Through
+  `POST /api/settings` such a token could enable the MCP listener with a token
+  of its own choosing, which unlocks every device and firmware tool. It could
+  also point `audit_webhook_url` at any host and so receive the audit log,
+  which only `admin` may read, or set `audit_retention_days` to 1, which
+  deletes the history that only `admin` may clear. Changing `mcp_enabled`,
+  `mcp_token`, `audit_webhook_url`, `audit_webhook_min_level` or
+  `audit_retention_days` through a PAT now requires the `admin` scope; the
+  response is 403 with the offending fields. Cookie sessions are unchanged.
+
 ## [1.3.0] - 2026-11-16 — config backup status
 
 ### Added
