@@ -25,8 +25,10 @@ import (
 	"shellyadmin/internal/core/secretbox"
 	"shellyadmin/internal/db"
 	"shellyadmin/internal/mcp"
+	"shellyadmin/internal/middleware"
 	"shellyadmin/internal/observability"
 	"shellyadmin/internal/services"
+	"shellyadmin/internal/services/audit"
 	"shellyadmin/internal/services/runtimelock"
 )
 
@@ -178,8 +180,10 @@ func main() {
 	// Single shared AppService — backs HTTP handlers, background workers,
 	// AND the MCP listener so SaveSettings can reconcile live state in
 	// one place (see ADR-0011 v0.1.21 amendment).
-	service := services.NewAppService(database, dataDir, func(_ context.Context, level, msg string) {
-		_ = database.AddLog(level, services.SanitizeLogMessage(msg))
+	service := services.NewAppService(database, dataDir, func(ctx context.Context, level, msg string) {
+		// Request ID and risk level ride on ctx (HTTP middleware, MCP
+		// actionTool); keep them on the audit row for both surfaces.
+		_ = database.AddLogWithAttrs(level, services.SanitizeLogMessage(msg), middleware.FromContext(ctx), audit.RiskFromContext(ctx))
 	})
 
 	// First-run setup migration: if no operator login is stored yet but a
@@ -212,7 +216,11 @@ func main() {
 	// reconcile the live listener (start / stop / rotate token) without
 	// requiring a container restart. envToken!="" means env-locked —
 	// settings changes will be ignored at the reconcile point.
-	service.SetMCPParams(database, mcp.Build, mcpToken, mcpBind, mcpPort, backendVersion)
+	// The listener runs on this same service (BuildWithService), so the
+	// provision/firmware interlock and Stop() cover MCP-started jobs too.
+	service.SetMCPParams(database, func(_ *db.DB, _, token, bind, port, version string) (*http.Server, error) {
+		return mcp.BuildWithService(service, token, bind, port, version)
+	}, mcpToken, mcpBind, mcpPort, backendVersion)
 	_ = service.RecoverInterruptedJobs()
 	service.StartBackgroundWorkers()
 	// Initial MCP startup. Service handles env-vs-settings resolution and

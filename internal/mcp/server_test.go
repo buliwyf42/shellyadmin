@@ -2,10 +2,12 @@ package mcp
 
 import (
 	"context"
+	"encoding/json"
 	"net/http"
 	"net/http/httptest"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 
@@ -187,5 +189,69 @@ func TestRequestIDMiddlewareEchoesHeader(t *testing.T) {
 	handler.ServeHTTP(rec2, req2)
 	if got := rec2.Header().Get(middleware.HeaderRequestID); len(got) != 16 {
 		t.Errorf("auto-generated id = %q (len %d), want 16-char hex", got, len(got))
+	}
+}
+
+// TestBuildWithServiceSharesTheInterlock: the MCP listener must run on the
+// process-wide AppService. On a second instance its provision/firmware
+// reservation maps are separate, so a firmware install over MCP ignored a
+// provision running from the SPA on the same device.
+func TestBuildWithServiceSharesTheInterlock(t *testing.T) {
+	database, err := db.Open(t.TempDir())
+	if err != nil {
+		t.Fatalf("db.Open: %v", err)
+	}
+	t.Cleanup(func() { _ = database.Close() })
+	svc := services.NewAppService(database, t.TempDir(), func(context.Context, string, string) {})
+	mac := "AA:BB:CC:DD:EE:42"
+	if err := database.UpsertDevice(models.Device{MAC: mac, IP: "127.0.0.1:1", Gen: 3, Online: true}); err != nil {
+		t.Fatalf("seed: %v", err)
+	}
+	// The SPA side holds a provision reservation on this device.
+	allowed, _ := svc.ReserveProvisionTargets([]string{"mac:" + mac})
+	if len(allowed) != 1 {
+		t.Fatalf("reserve provision: %v", allowed)
+	}
+	defer svc.ReleaseProvisionTargets(allowed)
+
+	srv, err := BuildWithService(svc, "test-token", "127.0.0.1", "0", "v-test")
+	if err != nil {
+		t.Fatalf("BuildWithService: %v", err)
+	}
+	ts := httptest.NewServer(srv.Handler)
+	defer ts.Close()
+	client := mcp.NewClient(&mcp.Implementation{Name: "t", Version: "v0"}, nil)
+	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+	defer cancel()
+	session, err := client.Connect(ctx, &mcp.StreamableClientTransport{
+		Endpoint:   ts.URL,
+		HTTPClient: &http.Client{Transport: &bearerTransport{token: "test-token", base: http.DefaultTransport}},
+	}, nil)
+	if err != nil {
+		t.Fatalf("connect: %v", err)
+	}
+	defer session.Close()
+
+	if res, err := session.CallTool(ctx, &mcp.CallToolParams{Name: "firmware_install",
+		Arguments: map[string]any{"macs": []string{mac}, "stage": "stable", "confirm": true}}); err != nil || res.IsError {
+		t.Fatalf("firmware_install: %v %+v", err, res)
+	}
+	for {
+		select {
+		case <-ctx.Done():
+			t.Fatal("install job never reported the device")
+		case <-time.After(50 * time.Millisecond):
+		}
+		st, err := svc.FirmwareInstallStatus()
+		if err != nil {
+			continue
+		}
+		blob, _ := json.Marshal(st)
+		if strings.Contains(string(blob), "device busy with provisioning") {
+			return
+		}
+		if strings.Contains(string(blob), `"running":false`) && strings.Contains(string(blob), mac) {
+			t.Fatalf("install ran on a device the SPA is provisioning: %s", blob)
+		}
 	}
 }
