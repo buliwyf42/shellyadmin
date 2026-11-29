@@ -64,6 +64,16 @@ All notable changes to this project will be documented in this file.
   enrollment and the lockout counters in the same transaction, and prints
   how many of each it removed.
 
+- **An unconfigured instance could be claimed from another website.**
+  `POST /api/setup` is public while no login exists and accepted any
+  `Content-Type`, so a page on any site opened by someone on the LAN could
+  create the operator login with a `text/plain` fetch or a form post — both
+  are sent cross-origin without a CORS preflight. Setup now requires
+  `Content-Type: application/json`, rejects `Sec-Fetch-Site` values other than
+  `same-origin`/`none`, and rejects an `Origin` that does not match the
+  request host. Behind a reverse proxy the forwarded `Host` must match the
+  browser's origin (Traefik's default). DNS rebinding is not covered.
+
 ## [1.3.0] - 2026-11-16 — config backup status
 
 ### Added
