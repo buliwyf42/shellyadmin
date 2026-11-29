@@ -496,8 +496,9 @@ func runUnlock(args []string) {
 // the stored operator login from the database so the next startup boots into
 // first-run setup mode — the supported recovery path for a forgotten
 // password once SHELLYADMIN_PASS_HASH is no longer the source of truth.
-// Requires --force so a stray invocation can't silently lock the operator
-// out of their current login.
+// Everything that authenticates as the old login goes with it (sessions,
+// PATs, TOTP, lockout state) — see db.ResetAuth. Requires --force so a stray
+// invocation can't silently lock the operator out of their current login.
 func runResetAuth(args []string) {
 	force := false
 	for _, arg := range args {
@@ -512,7 +513,7 @@ func runResetAuth(args []string) {
 	}
 	if !force {
 		fmt.Fprintln(os.Stderr, "usage: shellyctl reset-auth --force")
-		fmt.Fprintln(os.Stderr, "Refusing without --force; this clears the operator login and forces first-run setup on next start.")
+		fmt.Fprintln(os.Stderr, "Refusing without --force; this clears the operator login, revokes all sessions and access tokens, removes TOTP, and forces first-run setup.")
 		os.Exit(2)
 	}
 	dataDir := getenv("DATA_DIR", "./data")
@@ -522,9 +523,12 @@ func runResetAuth(args []string) {
 		os.Exit(1)
 	}
 	defer database.Close()
-	if err := database.ClearAdminCredential(); err != nil {
-		fmt.Fprintln(os.Stderr, "clear admin credential:", err)
+	counts, err := database.ResetAuth()
+	if err != nil {
+		fmt.Fprintln(os.Stderr, "reset auth:", err)
 		os.Exit(1)
 	}
-	fmt.Println("operator login cleared — next start will boot into first-run setup")
+	fmt.Printf("operator login cleared; revoked %d session(s), %d access token(s), %d TOTP enrollment(s), %d lockout counter(s)\n",
+		counts.Sessions, counts.Tokens, counts.TOTP, counts.LoginState)
+	fmt.Println("the server is in first-run setup now (also while running) — unless SHELLYADMIN_PASS_HASH[_FILE] is set, which re-imports that login")
 }

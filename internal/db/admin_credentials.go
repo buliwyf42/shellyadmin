@@ -1,6 +1,9 @@
 package db
 
-import "database/sql"
+import (
+	"database/sql"
+	"fmt"
+)
 
 // GetAdminCredential returns the persisted operator login. ok is false when
 // no row exists yet (the "not configured — boot into setup mode" state). The
@@ -40,4 +43,43 @@ func (db *DB) SaveAdminCredential(username, passHash string) error {
 func (db *DB) ClearAdminCredential() error {
 	_, err := db.sql.Exec(`DELETE FROM admin_credentials WHERE id = 1`)
 	return err
+}
+
+// AuthResetCounts reports what ResetAuth removed.
+type AuthResetCounts struct {
+	Sessions, Tokens, TOTP, LoginState int64
+}
+
+// ResetAuth is the full recovery reset behind `shellyctl reset-auth`: the
+// operator login plus everything that authenticates as it — server-side
+// sessions, personal access tokens, the TOTP enrollment and the lockout
+// counters — in one transaction. Clearing only the login row left every
+// pre-reset cookie and PAT authorized (also in setup mode), and a re-setup
+// under the same username still demanded the old second factor.
+func (db *DB) ResetAuth() (AuthResetCounts, error) {
+	var out AuthResetCounts
+	tx, err := db.sql.Begin()
+	if err != nil {
+		return out, err
+	}
+	defer func() { _ = tx.Rollback() }()
+	if _, err := tx.Exec(`DELETE FROM admin_credentials WHERE id = 1`); err != nil {
+		return out, err
+	}
+	for _, step := range []struct {
+		table string
+		count *int64
+	}{
+		{"sessions", &out.Sessions},
+		{"personal_access_tokens", &out.Tokens},
+		{"totp_state", &out.TOTP},
+		{"login_state", &out.LoginState},
+	} {
+		res, err := tx.Exec(`DELETE FROM ` + step.table) // #nosec G202 — fixed table names
+		if err != nil {
+			return out, fmt.Errorf("clear %s: %w", step.table, err)
+		}
+		*step.count, _ = res.RowsAffected()
+	}
+	return out, tx.Commit()
 }
