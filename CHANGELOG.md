@@ -105,6 +105,49 @@ All notable changes to this project will be documented in this file.
   a restart. Import now uses the same save path as the settings page. It also
   accepts the sealed token an export writes, so a backup round-trips.
 
+- **Wrong codes on TOTP disable were never limited.** `/api/totp/disable`
+  is what stops a stolen session from switching 2FA off, but wrong codes
+  there were not counted anywhere, so the 6-digit code could be guessed at the
+  API rate limit. They now count against a lockout (20 per 15 minutes per
+  user and client address), and the correct code is refused with 423 while
+  it is active.
+
+- **Certificate upload read device replies without a size limit.**
+  `POST /api/provision/user-ca` used its own HTTP client and read every
+  response with an unbounded read, so a host at a targeted IP could stream
+  into server memory for the whole 20-second timeout. Replies are now capped
+  at 64 KiB; real replies are a few dozen bytes.
+
+- **`shellyctl` printed device-controlled text to the terminal unescaped.**
+  Device names, models, firmware strings and RPC error text come from the
+  devices, and the table output wrote them raw, so a device could send
+  ANSI/OSC escape sequences to the operator's terminal (rewrite rows, set the
+  window title, OSC 52 clipboard) or forge rows with a newline. Table output
+  now spells every control character out as `\xNN`; `--json` was already safe.
+
+- **`rotate-key` left auto-backup snapshots under the retired key.** It
+  re-sealed only the live database. The automatic snapshots
+  (`shellyctl.db.snap-*.sqlite`, up to 100, same volume) are byte-for-byte
+  copies, so the old key still decrypted every device credential, the TOTP
+  seed and the MCP token in them. `rotate-key` now re-seals each snapshot as
+  well (dry run included), reports one line per file, and warns about any it
+  could not rotate.
+
+- **The MCP listener ran on a second service instance.** `mcp.Build` created
+  its own `AppService`, contrary to the "single shared AppService" in
+  `main.go`. Its provision/firmware reservations were separate, so a firmware
+  install started over MCP ignored a provision running from the web UI on the
+  same device, and MCP-started jobs were not stopped on shutdown. The
+  listener now runs on the shared service. Audit rows from the web UI now
+  carry request ID and risk level as MCP rows already did.
+
+- **Dependabot auto-merge gated on the event actor.** The workflow checked
+  `github.actor`, which names whoever triggered the run, not who authored the
+  PR. Since #194 it runs on `pull_request`, where fork PRs only get a
+  read-only token, so the remaining exposure was small. The gate now requires
+  the PR author to be `dependabot[bot]` and the PR branch to live in this
+  repository.
+
 ## [1.3.0] - 2026-11-16 — config backup status
 
 ### Added
