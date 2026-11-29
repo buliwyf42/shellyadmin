@@ -4,6 +4,15 @@ All notable changes to this project will be documented in this file.
 
 ## [Unreleased]
 
+## [1.4.0] - 2026-11-29 — security audit fixes
+
+Fixes from the security audit of 2026-11-17: 21 findings, all checked
+against the source, none reproduced on hardware. Behaviour changes for
+personal access tokens: `settings:write` no longer reaches the MCP token or
+the audit settings, and `devices:write` no longer reaches firmware install,
+rollback or auto-update; those need `admin` or `firmware:write`.
+`shellyctl reset-auth` now also revokes every session and access token.
+
 ### Security
 
 - **The redacted backup export leaked credential-group secrets.**

@@ -38,6 +38,12 @@ threat model and deployment expectations see [SECURITY.md](./SECURITY.md).
 > Per-release detail lives in [CHANGELOG.md](../CHANGELOG.md). Highlights
 > below; older entries kept for narrative continuity.
 
+### 2026-11 (v1.3.0 → v1.4.0)
+
+- **v1.4.0** (2026-11-29) — fixes for all 21 findings of the 2026-11-17
+  security audit; PAT scopes tightened (see CHANGELOG).
+- **v1.3.0** (2026-11-16) — device config backup status (read-only).
+
 ### 2026-06-10 → 2026-10-06 (v0.5.3 → v1.2.2)
 
 One line per release; the CHANGELOG has the rest.
