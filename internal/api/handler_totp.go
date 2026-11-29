@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
+	"time"
 
 	"github.com/gin-contrib/sessions"
 	"github.com/gin-gonic/gin"
@@ -167,11 +168,23 @@ func (h *Handler) DisableTOTP(c *gin.Context) {
 		c.JSON(http.StatusBadRequest, gin.H{"error": "invalid request"})
 		return
 	}
+	// Wrong codes count against their own lockout counter (per user and
+	// client address), like wrong codes at login do. Without it a stolen
+	// session could enumerate the 6-digit space at the API rate limit.
+	lockKey := "totp-disable:" + username + "@" + c.ClientIP()
+	if locked, until := h.service.IsAccountLocked(lockKey); locked {
+		c.Header("Retry-After", fmt.Sprintf("%d", int(time.Until(until).Seconds())))
+		c.JSON(http.StatusLocked, gin.H{"error": "too many invalid codes", "retry_after": until.UTC().Format(time.RFC3339)})
+		return
+	}
 	if err := h.service.DisableTOTP(username, req.Code); err != nil {
 		switch {
 		case errors.Is(err, services.ErrTOTPNotEnrolled):
 			c.JSON(http.StatusNotFound, gin.H{"error": "not enrolled"})
 		case errors.Is(err, services.ErrTOTPInvalidCode):
+			if rErr := h.service.RecordLoginFailure(lockKey); rErr != nil {
+				h.logReq(c, "ERROR", fmt.Sprintf("record totp-disable failure: %v", rErr))
+			}
 			h.logReq(c, "WARN", "totp disable: invalid code")
 			c.JSON(http.StatusUnauthorized, gin.H{"error": "invalid code"})
 		default:
@@ -179,6 +192,7 @@ func (h *Handler) DisableTOTP(c *gin.Context) {
 		}
 		return
 	}
+	_ = h.service.RecordLoginSuccess(lockKey)
 	h.logReq(c, "INFO", "totp disabled")
 	c.JSON(http.StatusOK, gin.H{"ok": true})
 }

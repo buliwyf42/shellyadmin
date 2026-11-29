@@ -2,6 +2,7 @@ package api
 
 import (
 	"bytes"
+	"context"
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
@@ -10,6 +11,8 @@ import (
 
 	"github.com/gin-gonic/gin"
 
+	"shellyadmin/internal/db"
+	"shellyadmin/internal/middleware"
 	"shellyadmin/internal/services"
 	"shellyadmin/internal/services/totp"
 )
@@ -172,5 +175,69 @@ func TestLoginWrongPasswordSkipsTOTPLookup(t *testing.T) {
 	// handler reached the TOTP branch.
 	if got := decodeErrorField(t, rec.Body.Bytes()); got != "invalid credentials" {
 		t.Errorf("error = %q, want %q (TOTP branch reachable on wrong password)", got, "invalid credentials")
+	}
+}
+
+// TestTOTPDisableWrongCodesLockOut: /api/totp/disable is the only gate that
+// keeps a stolen session from turning 2FA off. Wrong codes there must run
+// into a lockout like wrong codes at login do, instead of allowing
+// unlimited guessing at the API rate limit.
+func TestTOTPDisableWrongCodesLockOut(t *testing.T) {
+	gin.SetMode(gin.TestMode)
+	ensureSecretboxKey(t)
+	middleware.ResetRateLimitsForTest()
+	dataDir := t.TempDir()
+	database, err := db.Open(dataDir)
+	if err != nil {
+		t.Fatalf("db.Open: %v", err)
+	}
+	t.Cleanup(func() { _ = database.Close() })
+	hash, _ := services.HashPassword("correct-horse")
+	svc := services.NewAppService(database, dataDir, func(context.Context, string, string) {})
+	r := NewRouter(database, Config{User: "admin", PassHash: hash, Secret: "test-secret", DataDir: dataDir, Service: svc})
+	mat, err := svc.BeginTOTPEnrollment("admin")
+	if err != nil {
+		t.Fatalf("BeginTOTPEnrollment: %v", err)
+	}
+	secret := mat.Secret
+	enrollCode, _ := totp.Generate(secret, time.Now().UTC())
+	if err := svc.CompleteTOTPEnrollment("admin", secret, mat.BackupHashesJSON, enrollCode); err != nil {
+		t.Fatalf("CompleteTOTPEnrollment: %v", err)
+	}
+	code, err := totp.Generate(secret, time.Now().UTC())
+	if err != nil {
+		t.Fatalf("totp.Generate: %v", err)
+	}
+	rec := postLoginWithTOTP(t, r, "admin", "correct-horse", code)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("login: %d %s", rec.Code, rec.Body.String())
+	}
+	var login struct {
+		CSRFToken string `json:"csrf_token"`
+	}
+	_ = json.Unmarshal(rec.Body.Bytes(), &login)
+	var cookie *http.Cookie
+	for _, c := range rec.Result().Cookies() {
+		if c.Name == "shellyadmin" {
+			cookie = c
+		}
+	}
+	if cookie == nil {
+		t.Fatal("no session cookie")
+	}
+
+	for i := 0; i < services.LoginMaxFailures; i++ {
+		rec := doRequest(t, r, "POST", "/api/totp/disable", map[string]string{"code": "000000"}, cookie, login.CSRFToken, "")
+		if rec.Code != http.StatusUnauthorized {
+			t.Fatalf("wrong code %d: status = %d, want 401, body=%s", i+1, rec.Code, rec.Body.String())
+		}
+	}
+	fresh, _ := totp.Generate(secret, time.Now().UTC())
+	rec = doRequest(t, r, "POST", "/api/totp/disable", map[string]string{"code": fresh}, cookie, login.CSRFToken, "")
+	if rec.Code != http.StatusLocked {
+		t.Fatalf("after %d wrong codes the correct code got %d, want 423 (body=%s)", services.LoginMaxFailures, rec.Code, rec.Body.String())
+	}
+	if status, err := svc.TOTPStatusFor("admin"); err != nil || !status.Enrolled {
+		t.Fatalf("TOTP no longer enrolled after lockout: %+v %v", status, err)
 	}
 }
