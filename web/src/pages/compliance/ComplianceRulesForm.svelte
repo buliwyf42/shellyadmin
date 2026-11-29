@@ -72,9 +72,7 @@
   let wsTLSModeField = false;
   let wsSSLCAField = false;
 
-  let bleGWEnabledField = false;
   let bleRPCEnabledField = false;
-  let bleObserverEnabledField = false;
 
   let tzEnabled = false;
   let sntpEnabled = false;
@@ -99,8 +97,6 @@
   // Firmware 2.0.0-beta1 compliance fields:
   let enhancedSecurityField = false;
   let tlsCertValidField = false;
-  let wifiHostnameEnabled = false;
-  let blePairedField = false;
   let webhooksConfiguredField = false;
   let flagFrozenFirmwareField = false;
 
@@ -133,7 +129,7 @@
   $: cloudExpanded = cloudConnectedEnabled;
   $: wsExpanded =
     wsEnabledField || wsConnectedField || wsServerField || wsTLSModeField || wsSSLCAField;
-  $: bleExpanded = bleGWEnabledField || bleRPCEnabledField || bleObserverEnabledField;
+  $: bleExpanded = bleRPCEnabledField;
   $: sysExpanded =
     tzEnabled ||
     sntpEnabled ||
@@ -153,8 +149,6 @@
   $: fw2Expanded =
     enhancedSecurityField ||
     tlsCertValidField ||
-    wifiHostnameEnabled ||
-    blePairedField ||
     webhooksConfiguredField ||
     flagFrozenFirmwareField;
   $: autoUpdateExpanded =
@@ -248,15 +242,9 @@
     wsTLSModeField = Boolean(settings.compliance.ws_tls_mode);
     wsSSLCAField = Boolean(settings.compliance.ws_ssl_ca);
 
-    bleGWEnabledField =
-      settings.compliance.ble_gw_enabled !== null &&
-      settings.compliance.ble_gw_enabled !== undefined;
     bleRPCEnabledField =
       settings.compliance.ble_rpc_enable !== null &&
       settings.compliance.ble_rpc_enable !== undefined;
-    bleObserverEnabledField =
-      settings.compliance.ble_observer_enable !== null &&
-      settings.compliance.ble_observer_enable !== undefined;
 
     tzEnabled = Boolean(settings.compliance.tz);
     sntpEnabled = Boolean(settings.compliance.sntp_server);
@@ -304,9 +292,6 @@
     tlsCertValidField =
       settings.compliance.tls_cert_valid !== null &&
       settings.compliance.tls_cert_valid !== undefined;
-    wifiHostnameEnabled = Boolean(settings.compliance.wifi_hostname);
-    blePairedField =
-      settings.compliance.ble_paired !== null && settings.compliance.ble_paired !== undefined;
     webhooksConfiguredField =
       settings.compliance.webhooks_configured !== null &&
       settings.compliance.webhooks_configured !== undefined;
@@ -361,14 +346,14 @@
         ? settings.compliance.ws_ssl_ca || ''
         : '';
 
-    settings.compliance.ble_gw_enabled = bleGWEnabledField
-      ? Boolean(settings.compliance.ble_gw_enabled)
-      : null;
+    // Obsolete rules (no device data behind them on current firmware) are
+    // cleared on save; the fields stay in the API for compatibility.
+    settings.compliance.ble_gw_enabled = null;
+    settings.compliance.ble_observer_enable = null;
+    settings.compliance.ble_paired = null;
+    settings.compliance.wifi_hostname = '';
     settings.compliance.ble_rpc_enable = bleRPCEnabledField
       ? Boolean(settings.compliance.ble_rpc_enable)
-      : null;
-    settings.compliance.ble_observer_enable = bleObserverEnabledField
-      ? Boolean(settings.compliance.ble_observer_enable)
       : null;
 
     settings.compliance.tz = tzEnabled ? settings.compliance.tz || '' : '';
@@ -420,12 +405,6 @@
       : null;
     settings.compliance.tls_cert_valid = tlsCertValidField
       ? Boolean(settings.compliance.tls_cert_valid)
-      : null;
-    settings.compliance.wifi_hostname = wifiHostnameEnabled
-      ? settings.compliance.wifi_hostname || ''
-      : '';
-    settings.compliance.ble_paired = blePairedField
-      ? Boolean(settings.compliance.ble_paired)
       : null;
     settings.compliance.webhooks_configured = webhooksConfiguredField
       ? Boolean(settings.compliance.webhooks_configured)
@@ -740,29 +719,11 @@
       <SectionCard tag="ble" bind:open={bleOpen} forceOpen={bleExpanded}>
         <div class="sa-form-grid">
           <div data-span="4">
-            <FieldRow label="Gateway Enabled" bind:enabled={bleGWEnabledField}>
-              <Toggle
-                bind:checked={settings.compliance.ble_gw_enabled}
-                disabled={!bleGWEnabledField}
-                label={settings.compliance.ble_gw_enabled ? 'On' : 'Off'}
-              />
-            </FieldRow>
-          </div>
-          <div data-span="4">
             <FieldRow label="RPC over BLE" bind:enabled={bleRPCEnabledField}>
               <Toggle
                 bind:checked={settings.compliance.ble_rpc_enable}
                 disabled={!bleRPCEnabledField}
                 label={settings.compliance.ble_rpc_enable ? 'On' : 'Off'}
-              />
-            </FieldRow>
-          </div>
-          <div data-span="4">
-            <FieldRow label="Observer Mode" bind:enabled={bleObserverEnabledField}>
-              <Toggle
-                bind:checked={settings.compliance.ble_observer_enable}
-                disabled={!bleObserverEnabledField}
-                label={settings.compliance.ble_observer_enable ? 'On' : 'Off'}
               />
             </FieldRow>
           </div>
@@ -926,25 +887,6 @@
                 bind:checked={settings.compliance.tls_cert_valid}
                 disabled={!tlsCertValidField}
                 label={settings.compliance.tls_cert_valid ? 'Valid' : 'Invalid'}
-              />
-            </FieldRow>
-          </div>
-          <div data-span="4">
-            <FieldRow label="WiFi Hostname" bind:enabled={wifiHostnameEnabled}>
-              <input
-                class="form-control"
-                placeholder={'{device_name}'}
-                bind:value={settings.compliance.wifi_hostname}
-                disabled={!wifiHostnameEnabled}
-              />
-            </FieldRow>
-          </div>
-          <div data-span="4">
-            <FieldRow label="BLE Paired (RPC)" bind:enabled={blePairedField}>
-              <Toggle
-                bind:checked={settings.compliance.ble_paired}
-                disabled={!blePairedField}
-                label={settings.compliance.ble_paired ? 'Required' : 'Forbidden'}
               />
             </FieldRow>
           </div>

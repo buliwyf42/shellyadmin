@@ -386,3 +386,15 @@ func TestEvaluate_InfraRulesSkippedOnUnsupportedDevice(t *testing.T) {
 		t.Fatalf("expected all three mismatches, got %v", issues)
 	}
 }
+
+// Rules whose device data does not exist on current firmware must not flag
+// devices: ble.observer is gone since 1.5.0 and Shelly.GetConfig carries no
+// wifi hostname, so both rules used to mark every device non-compliant.
+func TestObsoleteRulesDoNotFlag(t *testing.T) {
+	on := true
+	rules := models.ComplianceRules{BLEObserver: &on, BLEGWEnabled: &on, BLEPaired: &on, WiFiHostname: "{device_name}"}
+	dev := models.Device{Name: "x", RawConfig: `{"ble":{"rpc":{"enable":false}}}`}
+	if _, issues := Evaluate(dev, rules); len(issues) != 0 {
+		t.Fatalf("issues = %v, want none for obsolete rules", issues)
+	}
+}

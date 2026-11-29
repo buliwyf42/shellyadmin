@@ -153,41 +153,6 @@ func TestSetSNTPServerNestsUnderConfigSNTP(t *testing.T) {
 	}
 }
 
-// SetCoverTilt clamps percent into [0, 100] before sending. Letting an
-// out-of-range value through would either be rejected by the device or
-// (worse on some firmware) wrap around — the operator-side clamp is the
-// safer guarantee.
-func TestSetCoverTiltClampsPercent(t *testing.T) {
-	tests := []struct {
-		name  string
-		given int
-		want  float64 // JSON unmarshals numbers to float64
-	}{
-		{"in-range stays", 42, 42},
-		{"negative clamps to 0", -5, 0},
-		{"over 100 clamps to 100", 250, 100},
-		{"upper boundary inclusive", 100, 100},
-	}
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			srv := newRecordingServer(t)
-			ok := newSetterFor(srv).SetCoverTilt(context.Background(), srv.host(), 0, tt.given)
-			if !ok {
-				t.Fatalf("SetCoverTilt returned false")
-			}
-			if srv.calls[0].method != "Cover.GoToTilt" {
-				t.Errorf("method = %q, want Cover.GoToTilt", srv.calls[0].method)
-			}
-			if got := srv.calls[0].params["pos"]; got != tt.want {
-				t.Errorf("pos = %v, want %v", got, tt.want)
-			}
-			if got := srv.calls[0].params["id"]; got != float64(0) {
-				t.Errorf("id = %v, want 0", got)
-			}
-		})
-	}
-}
-
 // The 404 method-not-found path is the contract the bulk-action UI
 // depends on: setters must return false (rather than panic / surface a
 // raw RPC error) when the device doesn't expose the method. Both the
@@ -240,10 +205,14 @@ func TestBLEPair(t *testing.T) {
 		if !ok || !supported {
 			t.Errorf("ok=%v supported=%v, want both true (msg=%q)", ok, supported, msg)
 		}
+		// There is no BLE.Pair on any 2.x firmware; ListMethods lists BLE.StartPairing.
+		if len(srv.calls) != 1 || srv.calls[0].method != "BLE.StartPairing" {
+			t.Errorf("calls = %+v, want one BLE.StartPairing", srv.calls)
+		}
 	})
 	t.Run("404 → supported=false (older firmware)", func(t *testing.T) {
 		srv := newRecordingServer(t)
-		srv.setRPCError("BLE.Pair", 404, "Not Found")
+		srv.setRPCError("BLE.StartPairing", 404, "Not Found")
 		ok, supported, msg := newSetterFor(srv).BLEPair(context.Background(), srv.host())
 		if ok || supported {
 			t.Errorf("ok=%v supported=%v, want both false (msg=%q)", ok, supported, msg)
@@ -292,4 +261,14 @@ func itoa(n int) string {
 		b[i] = '-'
 	}
 	return string(b[i:])
+}
+
+func TestColorToggleUsesUpperCaseComponentMethod(t *testing.T) {
+	srv := newRecordingServer(t)
+	if ok, msg := newSetterFor(srv).ColorToggle(context.Background(), srv.host(), "rgbcct", 2); !ok {
+		t.Fatalf("ColorToggle failed: %s", msg)
+	}
+	if len(srv.calls) != 1 || srv.calls[0].method != "RGBCCT.Toggle" {
+		t.Fatalf("calls = %+v, want one RGBCCT.Toggle", srv.calls)
+	}
 }

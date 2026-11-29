@@ -534,8 +534,6 @@ export function createBleState(): BleState {
   return {
     rpcEnabledField: false,
     rpcEnabled: false,
-    observerEnabledField: false,
-    observerEnabled: false,
     open: false,
   };
 }
@@ -543,24 +541,23 @@ export function createBleState(): BleState {
 export function buildBle(s: BleState): Record<string, unknown> | null {
   const ble: Record<string, unknown> = {};
   if (s.rpcEnabledField) ble.rpc = { enable: s.rpcEnabled };
-  if (s.observerEnabledField) ble.observer = { enable: s.observerEnabled };
   return Object.keys(ble).length > 0 ? ble : null;
 }
 
 export function hydrateBle(record: Record<string, unknown>): HydrateResult<BleState> {
-  // Tolerate `enable` for back-compat with templates saved on older firmware:
-  // the field is silently dropped (firmware 2.0.0-beta1 removed it).
+  // Tolerate `enable` (removed in firmware 2.0.0) and `observer` (obsoleted in
+  // 1.5.0 — BLE.GetConfig on 2.2.x returns only `rpc`) for back-compat with
+  // older templates: both are dropped when the form re-saves the section.
   if (!hasOnlyKeys(record, ['enable', 'rpc', 'observer'])) {
     return { ok: false, reason: 'Template ble section contains unsupported fields.' };
   }
-  if ('enable' in record) {
+  if ('enable' in record || 'observer' in record) {
     console.warn(
-      'Template contained ble.enable; flag was removed in Shelly firmware 2.0.0-beta1 and is being ignored.',
+      'Template contained ble.enable or ble.observer; both no longer exist in Shelly firmware and are being ignored.',
     );
   }
   const rpc = record.rpc ? asRecord(record.rpc) : null;
-  const observer = record.observer ? asRecord(record.observer) : null;
-  if ((record.rpc && !rpc) || (record.observer && !observer)) {
+  if (record.rpc && !rpc) {
     return {
       ok: false,
       reason: 'Template ble section contains nested values the form cannot represent.',
@@ -569,19 +566,11 @@ export function hydrateBle(record: Record<string, unknown>): HydrateResult<BleSt
   if (rpc && !hasOnlyKeys(rpc, ['enable'])) {
     return { ok: false, reason: 'Template ble.rpc section contains unsupported fields.' };
   }
-  if (observer && !hasOnlyKeys(observer, ['enable'])) {
-    return { ok: false, reason: 'Template ble.observer section contains unsupported fields.' };
-  }
   const state = createBleState();
   const rpcValue = rpc ? boolField(rpc, 'enable') : undefined;
   if (rpcValue !== undefined) {
     state.rpcEnabledField = true;
     state.rpcEnabled = rpcValue;
-  }
-  const observerValue = observer ? boolField(observer, 'enable') : undefined;
-  if (observerValue !== undefined) {
-    state.observerEnabledField = true;
-    state.observerEnabled = observerValue;
   }
   return { ok: true, state };
 }

@@ -83,6 +83,32 @@ func TestDescribeAvailableActions_ComponentFanout(t *testing.T) {
 	}
 }
 
+// Colour components (RGBW PM in rgbw profile, Duo Bulb's cct:0, RGBCCT Bulb)
+// carry no light:N, so they had no on/off action at all.
+func TestDescribeAvailableActions_ColorComponents(t *testing.T) {
+	device := models.Device{
+		MAC:       "AA",
+		Online:    true,
+		Gen:       2,
+		RawStatus: `{"rgbw:0":{},"cct:0":{},"rgbcct:0":{},"rgb:1":{},"sys":{}}`,
+	}
+	want := map[string]string{
+		"rgbw_toggle:0": "RGBW 0 — Toggle", "cct_toggle:0": "CCT 0 — Toggle",
+		"rgbcct_toggle:0": "RGBCCT 0 — Toggle", "rgb_toggle:1": "RGB 1 — Toggle",
+	}
+	for _, a := range describeDeviceActions(device) {
+		if label, ok := want[a.ID]; ok {
+			if a.Label != label {
+				t.Errorf("%s label = %q, want %q", a.ID, a.Label, label)
+			}
+			delete(want, a.ID)
+		}
+	}
+	if len(want) != 0 {
+		t.Errorf("missing colour actions: %v", want)
+	}
+}
+
 // TestComponentInstances pins the JSON-key parser so a future RawStatus
 // shape change can't silently break per-component fan-out.
 func TestComponentInstances(t *testing.T) {
@@ -201,6 +227,7 @@ func TestFindActionDef(t *testing.T) {
 		"refresh", "firmware_check", "firmware_update", "reboot", "ble_pair",
 		"wifi_scan", "eth_status",
 		"switch_toggle", "light_toggle", "cover_open", "cover_close", "cover_stop",
+		"rgb_toggle", "rgbw_toggle", "cct_toggle", "rgbcct_toggle",
 		"ota_revert", "factory_reset_wifi", "factory_reset",
 	} {
 		if findActionDef(tt) == nil {
