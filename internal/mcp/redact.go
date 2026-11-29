@@ -4,7 +4,8 @@ import "shellyadmin/internal/models"
 
 // Redaction inventory for the MCP surface: list_credentials goes through
 // RedactedCredential below; get_settings (tools.go) masks the decrypted
-// MCPToken to services.MCPTokenRedacted. Any new tool that returns a type
+// MCPToken to services.MCPTokenRedacted; get_template (tools.go) runs the
+// content through backup.RedactTemplateSecrets. Any new tool that returns a type
 // carrying secret material must add its redactor here or inline before
 // the tool ships — see CLAUDE.md "Secret hygiene".
 
