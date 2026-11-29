@@ -143,9 +143,13 @@ same variables the server uses), the new key from
 
 3. `shellyctl rotate-key --force` — writes a timestamped DB backup
    (`shellyctl.db.backup-…`), then rotates. Any failure rolls the whole
-   transaction back; the database is never left half-rotated.
+   transaction back; the database is never left half-rotated. The
+   auto-backup snapshots (`shellyctl.db.snap-*.sqlite`) are re-sealed too,
+   one line per file; a snapshot that cannot be rotated is listed and still
+   opens with the old key, so delete it before step 5.
 4. Point `SHELLYADMIN_ENCRYPTION_KEY` / the key file at the **new** key and
-   start the container. The old key no longer opens anything.
+   start the container. The old key no longer opens the database or its
+   snapshots — only the pre-rotation backup from step 3.
 5. Verify a refresh against an auth-protected device succeeds, then retire
    the old key and the pre-rotation backup.
 

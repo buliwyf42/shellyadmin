@@ -2,7 +2,9 @@ package db
 
 import (
 	"bytes"
+	"database/sql"
 	"encoding/json"
+	"path/filepath"
 	"strings"
 	"testing"
 
@@ -170,4 +172,43 @@ func TestRotateSealedColumnsWrongKeyRollsBack(t *testing.T) {
 		t.Fatalf("select: %v", err)
 	}
 	assertOpensWith(t, rotateKeyA, cipher, "cred-pass", "credential password after failed rotation")
+}
+
+// TestRotateSnapshotsReSealsAutoBackups: VACUUM INTO copies sealed blobs
+// byte for byte, so a snapshot taken before a rotation stays readable with
+// the retired key unless rotate-key re-seals it too.
+func TestRotateSnapshotsReSealsAutoBackups(t *testing.T) {
+	dataDir := t.TempDir()
+	database, err := Open(dataDir)
+	if err != nil {
+		t.Fatalf("Open: %v", err)
+	}
+	t.Cleanup(func() { _ = database.Close() })
+	seedSealedFixtures(t, database)
+	snap := filepath.Join(dataDir, "shellyctl.db.snap-20261129T120000Z.sqlite")
+	if err := database.SnapshotTo(snap); err != nil {
+		t.Fatalf("SnapshotTo: %v", err)
+	}
+
+	results, err := RotateSnapshots(dataDir, openA, sealB, true)
+	if err != nil || len(results) != 1 || results[0].Err != nil {
+		t.Fatalf("RotateSnapshots = %+v, %v", results, err)
+	}
+	if results[0].Report.Credentials != 1 || results[0].Report.TOTPUsers != 1 || !results[0].Report.MCPToken {
+		t.Fatalf("snapshot report = %+v, want the seeded rows rotated", results[0].Report)
+	}
+
+	conn, err := sql.Open("sqlite", "file:"+snap)
+	if err != nil {
+		t.Fatalf("open snapshot: %v", err)
+	}
+	defer conn.Close()
+	var cipher string
+	if err := conn.QueryRow(`SELECT password_cipher FROM credentials WHERE name = 'cred-1'`).Scan(&cipher); err != nil {
+		t.Fatalf("read snapshot: %v", err)
+	}
+	if _, err := secretbox.OpenStringWithKey(rotateKeyA, cipher); err == nil {
+		t.Fatal("snapshot credential still opens with the retired key")
+	}
+	assertOpensWith(t, rotateKeyB, cipher, "cred-pass", "snapshot credential")
 }
