@@ -2,7 +2,10 @@ package api
 
 import (
 	"errors"
+	"mime"
 	"net/http"
+	"net/url"
+	"strings"
 
 	"github.com/gin-gonic/gin"
 
@@ -39,6 +42,11 @@ func (h *Handler) Setup(c *gin.Context) {
 		c.JSON(http.StatusConflict, gin.H{"error": "already configured"})
 		return
 	}
+	if reason := crossSiteSetupRequest(c.Request); reason != "" {
+		h.logReq(c, "WARN", "first-run setup rejected: "+reason)
+		c.JSON(http.StatusForbidden, gin.H{"error": "setup must be sent from the ShellyAdmin page itself"})
+		return
+	}
 	var req struct {
 		Username string `json:"username"`
 		Password string `json:"password"`
@@ -61,4 +69,36 @@ func (h *Handler) Setup(c *gin.Context) {
 	}
 	h.logReq(c, "WARN", "first-run setup completed")
 	c.JSON(http.StatusOK, gin.H{"ok": true})
+}
+
+// crossSiteSetupRequest returns why a setup request looks like it came from
+// another site, or "" if it is acceptable. Setup is the one unauthenticated
+// mutation and has no CSRF token, so without this a page on any site, opened
+// by someone on the LAN, could claim an unconfigured instance with a
+// text/plain fetch or form post (CORS "simple" requests need no preflight).
+//
+//   - Content-Type must be application/json. Browsers send that cross-origin
+//     only after a CORS preflight, which this server never answers.
+//   - Sec-Fetch-Site, when present, must be same-origin or none.
+//   - Origin, when present, must name the host the request was sent to.
+//
+// ponytail: a DNS-rebinding page is same-origin and passes; a Host allowlist
+// would be the next step if that matters.
+func crossSiteSetupRequest(r *http.Request) string {
+	mediaType, _, err := mime.ParseMediaType(r.Header.Get("Content-Type"))
+	if err != nil || mediaType != "application/json" {
+		return "content type is not application/json"
+	}
+	switch r.Header.Get("Sec-Fetch-Site") {
+	case "", "same-origin", "none":
+	default:
+		return "Sec-Fetch-Site is " + r.Header.Get("Sec-Fetch-Site")
+	}
+	if origin := r.Header.Get("Origin"); origin != "" {
+		u, err := url.Parse(origin)
+		if err != nil || !strings.EqualFold(u.Host, r.Host) {
+			return "Origin " + origin + " does not match host " + r.Host
+		}
+	}
+	return ""
 }

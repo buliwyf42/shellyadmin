@@ -67,6 +67,16 @@ rejects when `adminCredential()` already reports configured, and
 writing (check-then-insert). Cross-process races are already excluded by
 the single-instance runtime lock (ADR-0015).
 
+**Addendum (2026-11-29): cross-site claims.** The race guards do not stop
+the *first* claim, and that claim could come from another website: the
+endpoint has no CSRF token and accepted any `Content-Type`, so a `text/plain`
+fetch or a form post (no CORS preflight) from a page opened by someone on the
+LAN would create the login. The handler now requires
+`Content-Type: application/json`, rejects `Sec-Fetch-Site` other than
+`same-origin`/`none`, and rejects an `Origin` whose host differs from the
+request `Host`. DNS rebinding is not covered (the page is same-origin then);
+a `Host` allowlist would be the next layer.
+
 ## Consequences
 
 - The encryption key requirement (ADR-0013) is unchanged and still
