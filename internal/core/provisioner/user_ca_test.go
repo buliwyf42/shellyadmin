@@ -215,3 +215,25 @@ func TestSplitUserCAChunks_Remainder(t *testing.T) {
 		t.Fatalf("expected tail chunk of 5, got %d", len(chunks[1]))
 	}
 }
+
+// TestUploadCertificateCapsResponseSize: the certificate RPC used its own
+// http.Client and read the reply with an unbounded io.ReadAll, so a LAN host
+// at the target IP could stream into server memory for the whole timeout.
+// The reply must be cut off at maxCertResponseBytes.
+func TestUploadCertificateCapsResponseSize(t *testing.T) {
+	chunk := strings.Repeat(" ", 64<<10)
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		for i := 0; i < 128; i++ { // 8 MiB, far above the cap
+			if _, err := w.Write([]byte(chunk)); err != nil {
+				return
+			}
+		}
+	}))
+	defer server.Close()
+	pem := "-----BEGIN CERTIFICATE-----\nAAAA\n-----END CERTIFICATE-----\n"
+	_, err := UploadCertificate(context.Background(), server.Listener.Addr().String(), KindUserCA, pem, 5*time.Second)
+	if err == nil || !strings.Contains(err.Error(), "exceeds") {
+		t.Fatalf("err = %v, want a response-size error", err)
+	}
+}

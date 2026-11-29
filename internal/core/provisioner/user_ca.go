@@ -166,6 +166,11 @@ func splitUserCAChunks(pem string, size int) []string {
 	return out
 }
 
+// maxCertResponseBytes caps a certificate-RPC response. The real reply is a
+// few dozen bytes ({"id":1,"result":{"len":N}}); 64 KiB leaves room for an
+// error body.
+const maxCertResponseBytes = 64 << 10
+
 func putCertificate(ctx context.Context, client *http.Client, ip, method string, params map[string]interface{}) error {
 	reqBody := map[string]any{
 		"id":     1,
@@ -186,7 +191,16 @@ func putCertificate(ctx context.Context, client *http.Client, ip, method string,
 		return err
 	}
 	defer resp.Body.Close()
-	body, _ := io.ReadAll(resp.Body)
+	// Same bound shellyclient applies to every other device response: an
+	// unbounded read let one LAN host stream into server memory for the
+	// whole client timeout.
+	body, err := io.ReadAll(io.LimitReader(resp.Body, maxCertResponseBytes+1))
+	if err != nil {
+		return err
+	}
+	if len(body) > maxCertResponseBytes {
+		return fmt.Errorf("%s: device response exceeds %d bytes", method, maxCertResponseBytes)
+	}
 	if resp.StatusCode == 404 {
 		return fmt.Errorf("%s not supported by this device", method)
 	}
