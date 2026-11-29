@@ -225,7 +225,9 @@ func NewAppService(database Store, dataDir string, logf func(ctx context.Context
 	// backup.Service depends on credentials.Service.SaveGroup for the
 	// admin-mirror credential write. Constructed after creds so the
 	// GroupSaver pointer is non-nil.
-	svc.backup = backup.New(database, svc.creds, svc.Log)
+	// Settings go through settings.Service.Save (constructed below) so a
+	// restore seals the MCP token and reconciles the live listener.
+	svc.backup = backup.New(database, svc.creds, func(st models.AppSettings) error { return svc.settings.Save(st) }, svc.Log)
 	// workers.Service runs the long-lived background loops. Spawn happens
 	// later in StartBackgroundWorkers (called from main.go after
 	// RecoverInterruptedJobs); construction here just wires up the deps
