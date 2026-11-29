@@ -330,7 +330,7 @@ func registerDeviceActionTool(server *mcp.Server, svc *services.AppService) {
 			if target == "" || actionID == "" {
 				return ExecuteDeviceActionResult{}, fmt.Errorf("target and action are required")
 			}
-			detail, err := svc.GetDeviceDetail(target)
+			detail, err := resolveUniqueDevice(svc, target)
 			if err != nil {
 				return ExecuteDeviceActionResult{}, err
 			}
@@ -348,17 +348,29 @@ func registerDeviceActionTool(server *mcp.Server, svc *services.AppService) {
 			if !found.Supported {
 				return ExecuteDeviceActionResult{}, fmt.Errorf("action %q is not supported on this device", actionID)
 			}
+			stage := strings.TrimSpace(in.Stage)
 			if !in.Confirm {
+				desc := fmt.Sprintf("would run %s (%s, risk=%s) on device %s (mac=%s)", found.Label, actionID, found.Risk, detail.Device.Name, detail.Device.MAC)
+				if base, _, _ := strings.Cut(actionID, ":"); base == "firmware_update" {
+					shown := stage
+					if shown == "" {
+						shown = "stable"
+					}
+					desc += fmt.Sprintf(", stage=%s", shown)
+				}
 				return ExecuteDeviceActionResult{
 					Preview:     true,
 					Target:      detail.Device.MAC,
 					Action:      actionID,
 					Risk:        found.Risk,
-					Description: fmt.Sprintf("would run %s (%s, risk=%s) on device %s (mac=%s)", found.Label, actionID, found.Risk, detail.Device.Name, detail.Device.MAC),
+					Description: desc + ". To confirm, call again with target set to this MAC.",
 				}, nil
 			}
-			req := services.DeviceActionRequest{Stage: strings.TrimSpace(in.Stage)}
-			result, err := svc.ExecuteDeviceAction(ctx, target, actionID, req)
+			// Execute against the MAC resolved above, not the raw target: a
+			// name or IP could resolve to another row by the time the service
+			// looks it up again.
+			req := services.DeviceActionRequest{Stage: stage}
+			result, err := svc.ExecuteDeviceAction(ctx, detail.Device.MAC, actionID, req)
 			if err != nil {
 				return ExecuteDeviceActionResult{}, err
 			}
@@ -435,4 +447,32 @@ func registerBulkActionTool(server *mcp.Server, svc *services.AppService) {
 				Results:     results,
 			}, nil
 		}))
+}
+
+// resolveUniqueDevice resolves target (MAC, IP or device name) to exactly one
+// inventory row. A MAC match wins. A device can name itself after another
+// device's IP or name, so an IP or name that matches more than one row is an
+// error instead of "first row by device number" — the caller must use the MAC.
+func resolveUniqueDevice(svc *services.AppService, target string) (services.DeviceDetail, error) {
+	devices, err := svc.GetDevices()
+	if err != nil {
+		return services.DeviceDetail{}, err
+	}
+	var matches []string
+	for _, d := range devices {
+		if d.MAC == target {
+			return svc.GetDeviceDetail(d.MAC)
+		}
+		if d.IP == target || d.Name == target {
+			matches = append(matches, d.MAC)
+		}
+	}
+	switch len(matches) {
+	case 0:
+		return services.DeviceDetail{}, fmt.Errorf("device not found: %s", target)
+	case 1:
+		return svc.GetDeviceDetail(matches[0])
+	default:
+		return services.DeviceDetail{}, fmt.Errorf("target %q matches %d devices (%s); use the MAC", target, len(matches), strings.Join(matches, ", "))
+	}
 }
