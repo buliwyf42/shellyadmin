@@ -83,9 +83,14 @@ func New(store Store, groups *credentials.Service, log func(level, msg string)) 
 	return &Service{store: store, groups: groups, log: log}
 }
 
+// redactedMarker replaces secret values in a redacted export. Import treats it
+// as "keep the stored value", so a redacted bundle never overwrites a secret.
+const redactedMarker = "[redacted]"
+
 // Export builds a bundle from the persisted settings + templates +
 // credential groups + assignments. includeSecrets=false redacts password /
-// secret / ha1 fields anywhere they appear inside template JSON.
+// secret / ha1 fields inside template JSON and the password / ha1 of every
+// credential group (db.ListCredentialGroups returns them decrypted).
 func (s *Service) Export(includeSecrets bool) (BackupExport, error) {
 	settings, err := s.store.GetSettings()
 	if err != nil {
@@ -114,6 +119,16 @@ func (s *Service) Export(includeSecrets bool) (BackupExport, error) {
 			continue
 		}
 		out[name] = redactTemplateSecrets(content)
+	}
+	if !includeSecrets {
+		for i := range groups {
+			if groups[i].Password != "" {
+				groups[i].Password = redactedMarker
+			}
+			if groups[i].HA1 != "" {
+				groups[i].HA1 = redactedMarker
+			}
+		}
 	}
 	s.log("INFO", fmt.Sprintf("backup export requested include_secrets=%t templates=%d groups=%d assignments=%d", includeSecrets, len(out), len(groups), len(assignments)))
 	return BackupExport{
@@ -194,6 +209,18 @@ func (s *Service) Import(data BackupExport, apply bool) (ImportReport, error) {
 		}
 		if password == "" && ha1 == "" {
 			return ImportReport{}, fmt.Errorf("group %q requires password or ha1", name)
+		}
+		if password == redactedMarker || ha1 == redactedMarker {
+			current, exists := existingGroups[name]
+			if !exists {
+				return ImportReport{}, fmt.Errorf("group %q has redacted secrets and does not exist here; restore it from an export with secrets", name)
+			}
+			if password == redactedMarker {
+				password = current.Password
+			}
+			if ha1 == redactedMarker {
+				ha1 = current.HA1
+			}
 		}
 		if _, exists := incomingGroups[name]; exists {
 			return ImportReport{}, fmt.Errorf("duplicate group %q in backup", name)
@@ -331,7 +358,7 @@ func redactSecretValue(value any) any {
 		for key, child := range typed {
 			lower := strings.ToLower(strings.TrimSpace(key))
 			if looksSecretKey(lower) {
-				out[key] = "[redacted]"
+				out[key] = redactedMarker
 				continue
 			}
 			out[key] = redactSecretValue(child)
