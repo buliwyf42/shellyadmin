@@ -52,6 +52,11 @@ The operator login moves into the database as the single source of truth.
   the server to setup mode on the next boot. This is the supported
   forgotten-password path now that the env hash is no longer authoritative
   — mirrors `shellyctl unlock --force`.
+  - **Addendum (2026-11-29):** clearing the row alone left every pre-reset
+    session and PAT authorized, even in setup mode, and a re-setup under the
+    same username still demanded the old TOTP factor. `reset-auth` now uses
+    `db.ResetAuth`, which also deletes sessions, personal access tokens,
+    `totp_state` and `login_state` in one transaction.
 
 ### Setup-endpoint race safety
 

@@ -37,8 +37,11 @@ It is not designed for:
   instance it is imported into the database once at boot (seamless upgrade),
   then ignored. Generate with `shellyctl hash-password <plaintext>`.
 - Change the login later in Settings → "Operator Account". Recover a forgotten
-  password with `shellyctl reset-auth --force` (clears the row → next boot is
-  setup mode again).
+  password with `shellyctl reset-auth --force`. It clears the login row and,
+  in the same transaction, every server-side session, every personal access
+  token, the TOTP enrollment and the lockout counters, so nothing issued under
+  the old login keeps working. The server is in setup mode right away, unless
+  `SHELLYADMIN_PASS_HASH[_FILE]` is set, which re-imports that login.
 - Removed in v0.2.0: the deprecated plaintext `SHELLYADMIN_PASS` env var.
   v0.0.15 added `_HASH` and started warning on plaintext use; v0.2.0 closed
   the deprecation window.
