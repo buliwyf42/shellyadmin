@@ -88,6 +88,15 @@ All notable changes to this project will be documented in this file.
   secret. The tool now replaces every pass / password / secret / ha1 value
   with `[redacted]`, using the same rule as the redacted backup export.
 
+- **MCP `execute_device_action` could act on a different device than the
+  preview showed.** The confirmed call re-resolved the raw target (MAC, IP or
+  device name, first match), and device names come from the devices
+  themselves. A name or IP that matches more than one device is now an error
+  ("use the MAC"), the confirmed call executes against the MAC resolved in
+  that call, and the preview shows the firmware stage for `firmware_update`.
+  The single `confirm` flag stays as decided in ADR-0011 (see the addendum
+  there for why a preview token would not help).
+
 ## [1.3.0] - 2026-11-16 — config backup status
 
 ### Added
