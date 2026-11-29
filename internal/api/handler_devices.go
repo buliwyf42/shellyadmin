@@ -4,9 +4,12 @@ import (
 	"errors"
 	"io"
 	"net/http"
+	"slices"
+	"strings"
 
 	"github.com/gin-gonic/gin"
 
+	"shellyadmin/internal/middleware"
 	"shellyadmin/internal/models"
 	"shellyadmin/internal/services"
 )
@@ -55,6 +58,10 @@ func (h *Handler) ExecuteDeviceAction(c *gin.Context) {
 	var req services.DeviceActionRequest
 	if err := decodeJSON(c, &req, 4*1024); err != nil && !errors.Is(err, io.EOF) {
 		c.JSON(http.StatusBadRequest, gin.H{"error": "invalid request"})
+		return
+	}
+	if firmwareClassAction(c.Param("action")) && !patHasScope(c, scopeFirmwareWrite) {
+		abortMissingScope(c, scopeFirmwareWrite)
 		return
 	}
 	result, err := h.service.ExecuteDeviceAction(c.Request.Context(), c.Param("target"), c.Param("action"), req)
@@ -120,6 +127,10 @@ func (h *Handler) BulkAction(c *gin.Context) {
 		c.JSON(http.StatusBadRequest, gin.H{"error": "invalid request"})
 		return
 	}
+	if firmwareClassAction(req.Action) && !patHasScope(c, scopeFirmwareWrite) {
+		abortMissingScope(c, scopeFirmwareWrite)
+		return
+	}
 	if req.DryRun {
 		preview, err := h.service.PreviewBulkAction(req)
 		if err != nil {
@@ -135,4 +146,34 @@ func (h *Handler) BulkAction(c *gin.Context) {
 		return
 	}
 	c.JSON(http.StatusOK, gin.H{"dry_run": false, "results": results})
+}
+
+// scopeFirmwareWrite is the scope POST /api/firmware/update requires.
+const scopeFirmwareWrite = "firmware:write"
+
+// firmwareClassAction reports whether a device or bulk action installs,
+// rolls back or schedules firmware. These sit on devices:write routes but do
+// what POST /api/firmware/update does, so a PAT needs firmware:write for them
+// as well.
+func firmwareClassAction(action string) bool {
+	base, _, _ := strings.Cut(strings.TrimSpace(action), ":")
+	switch base {
+	case "firmware_update", "ota_revert", "set_auto_update":
+		return true
+	}
+	return false
+}
+
+// patHasScope is true for cookie sessions (all scopes) and for PATs that hold
+// scope or admin. RequireScope already gated the route itself.
+func patHasScope(c *gin.Context, scope string) bool {
+	if middleware.AuthMethod(c) != middleware.AuthMethodPAT {
+		return true
+	}
+	granted := middleware.PATScopes(c)
+	return slices.Contains(granted, scope) || slices.Contains(granted, middleware.ScopeAdmin)
+}
+
+func abortMissingScope(c *gin.Context, scope string) {
+	c.AbortWithStatusJSON(http.StatusForbidden, gin.H{"error": "missing scope", "required_scope": scope})
 }
