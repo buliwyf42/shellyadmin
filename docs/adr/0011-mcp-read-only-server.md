@@ -299,6 +299,20 @@ preview the model surfaces. The audit-log entries (`mode=preview` vs
 `mode=confirmed`) give the operator a forensic trail if a model ever
 short-circuits the flow.
 
+**Addendum (2026-11-29, security audit run-1).** Re-examined and kept. A
+server-issued preview token would not close the real gap either: the model
+receives the token with the preview and can send it back itself, including
+when device-controlled text (device names reach the model through
+`list_devices`, `scan_status` and previews) talks it into it. Only a human
+confirmation inside the MCP client (MCP elicitation) would bind approval to
+a person, and that depends on client support. What was fixed is the part
+that did not need a policy change: `execute_device_action` used to re-resolve
+the raw target (MAC, IP or device name, first row by `device_num`) on
+execute. It now resolves once, refuses an IP or name that matches more than
+one device, executes against that MAC, and the preview shows the firmware
+stage. Residual risk, accepted: a model that ignores the policy can still
+confirm on its own.
+
 **Surface in v0.1.22.** 8 tools, mapped to existing AppService methods:
 
 | Tool | AppService method | Audit risk |

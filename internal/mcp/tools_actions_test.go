@@ -3,6 +3,7 @@ package mcp
 import (
 	"context"
 	"encoding/json"
+	"strings"
 	"testing"
 
 	"github.com/modelcontextprotocol/go-sdk/mcp"
@@ -231,5 +232,33 @@ func TestActionAuditLogsPreviewVsConfirmed(t *testing.T) {
 	// Marshal a sample row to confirm structured fields look right.
 	if blob, err := json.Marshal(rows[0]); err == nil {
 		_ = blob // fmt only — no assertion here, just smoke-check that the row is JSONable.
+	}
+}
+
+// TestExecuteDeviceActionRejectsAmbiguousTarget: device names come from the
+// devices themselves, so one device can take another's name. A name (or IP)
+// that matches several rows must not resolve to "the first one"; the MAC
+// still works.
+func TestExecuteDeviceActionRejectsAmbiguousTarget(t *testing.T) {
+	database, session := connectInMemory(t)
+	_ = database.UpsertDevice(models.Device{MAC: "AA:BB:CC:DD:EE:30", IP: "192.168.1.40", Name: "garage", Online: true, Gen: 3})
+	_ = database.UpsertDevice(models.Device{MAC: "AA:BB:CC:DD:EE:31", IP: "192.168.1.41", Name: "garage", Online: true, Gen: 3})
+
+	res, err := session.CallTool(context.Background(), &mcp.CallToolParams{
+		Name:      "execute_device_action",
+		Arguments: map[string]any{"target": "garage", "action": "reboot"},
+	})
+	if err == nil && !res.IsError {
+		t.Fatalf("ambiguous name accepted: %+v", res.StructuredContent)
+	}
+
+	var out ExecuteDeviceActionResult
+	callTool(t, session, "execute_device_action",
+		map[string]any{"target": "AA:BB:CC:DD:EE:31", "action": "firmware_update", "stage": "beta"}, &out)
+	if out.Target != "AA:BB:CC:DD:EE:31" {
+		t.Fatalf("preview target = %q, want the MAC passed in", out.Target)
+	}
+	if !strings.Contains(out.Description, "stage=beta") {
+		t.Fatalf("preview does not show the firmware stage: %q", out.Description)
 	}
 }
