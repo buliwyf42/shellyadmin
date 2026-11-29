@@ -2,6 +2,7 @@ package services
 
 import (
 	"context"
+	"encoding/json"
 	"strings"
 	"testing"
 	"time"
@@ -203,6 +204,76 @@ func TestImportBackupApplyWritesData(t *testing.T) {
 	}
 	if len(groups) != 1 || groups[0].Name != "site-a" {
 		t.Fatalf("groups = %#v, want [site-a]", groups)
+	}
+}
+
+func TestExportBackupRedactsGroupSecretsAndRoundTrips(t *testing.T) {
+	database, service := testService(t)
+	seed := BackupExport{
+		Version:  3,
+		Settings: models.AppSettings{Subnets: []string{"192.168.1.0/30"}, ScanTimeout: 2, RefreshTimeout: 5, ScanConcurrency: 32},
+		CredentialGroups: []models.CredentialGroup{
+			{Name: "site-a", Password: "pw-do-not-leak"},
+			{Name: "site-b", HA1: "ha1-do-not-leak"},
+		},
+	}
+	if _, err := service.ImportBackup(seed, true); err != nil {
+		t.Fatalf("seed ImportBackup error = %v", err)
+	}
+
+	redacted, err := service.ExportBackup(false)
+	if err != nil {
+		t.Fatalf("ExportBackup(false) error = %v", err)
+	}
+	encoded, err := json.Marshal(redacted)
+	if err != nil {
+		t.Fatalf("marshal export: %v", err)
+	}
+	for _, secret := range []string{"pw-do-not-leak", "ha1-do-not-leak"} {
+		if strings.Contains(string(encoded), secret) {
+			t.Fatalf("redacted export contains %q: %s", secret, encoded)
+		}
+	}
+
+	full, err := service.ExportBackup(true)
+	if err != nil {
+		t.Fatalf("ExportBackup(true) error = %v", err)
+	}
+	encodedFull, _ := json.Marshal(full)
+	if !strings.Contains(string(encodedFull), "pw-do-not-leak") {
+		t.Fatalf("export with secrets lost the group password: %s", encodedFull)
+	}
+
+	// Re-importing the redacted bundle must keep the stored secrets.
+	report, err := service.ImportBackup(redacted, true)
+	if err != nil {
+		t.Fatalf("ImportBackup(redacted) error = %v", err)
+	}
+	if len(report.GroupsUpdate) != 0 {
+		t.Fatalf("groups_update = %v, want none for an unchanged redacted round-trip", report.GroupsUpdate)
+	}
+	groups, err := database.ListCredentialGroups()
+	if err != nil {
+		t.Fatalf("ListCredentialGroups() error = %v", err)
+	}
+	got := map[string]models.CredentialGroup{}
+	for _, g := range groups {
+		got[g.Name] = g
+	}
+	if got["site-a"].Password != "pw-do-not-leak" || got["site-b"].HA1 != "ha1-do-not-leak" {
+		t.Fatalf("redacted import overwrote secrets: %#v", groups)
+	}
+}
+
+func TestImportBackupRejectsRedactedUnknownGroup(t *testing.T) {
+	_, service := testService(t)
+	backup := BackupExport{
+		Version:          3,
+		Settings:         models.AppSettings{Subnets: []string{"192.168.1.0/30"}, ScanTimeout: 2, RefreshTimeout: 5, ScanConcurrency: 32},
+		CredentialGroups: []models.CredentialGroup{{Name: "ghost", Password: "[redacted]"}},
+	}
+	if _, err := service.ImportBackup(backup, false); err == nil || !strings.Contains(err.Error(), "redacted") {
+		t.Fatalf("ImportBackup error = %v, want redacted-secrets error", err)
 	}
 }
 

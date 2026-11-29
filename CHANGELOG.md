@@ -4,6 +4,17 @@ All notable changes to this project will be documented in this file.
 
 ## [Unreleased]
 
+### Security
+
+- **The redacted backup export leaked credential-group secrets.**
+  `GET /api/backup/export` without `include_secrets` only redacted template
+  JSON. Credential groups went into the bundle with their decrypted `password`
+  and `ha1`, so `shellyadmin-backup-redacted.json` held every group secret in
+  plain text. The redacted export now writes `[redacted]` for both fields.
+  Importing such a bundle keeps the stored value for an existing group and
+  rejects a group that does not exist yet. Treat any redacted backup file
+  exported before this fix as containing live device credentials.
+
 ## [1.3.0] - 2026-11-16 — config backup status
 
 ### Added
