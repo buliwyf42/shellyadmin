@@ -74,6 +74,13 @@ All notable changes to this project will be documented in this file.
   request host. Behind a reverse proxy the forwarded `Host` must match the
   browser's origin (Traefik's default). DNS rebinding is not covered.
 
+- **Unauthenticated logins could exhaust memory.** Every login and setup
+  request runs an argon2id derivation that allocates 96 MiB, before any
+  lockout check, and the only limit was 10 requests per minute per client IP.
+  A client with many source addresses could run dozens of derivations at
+  once. At most two now run concurrently process-wide (about 192 MiB peak);
+  further requests wait their turn, each derivation takes about 0.1 s.
+
 ## [1.3.0] - 2026-11-16 — config backup status
 
 ### Added
