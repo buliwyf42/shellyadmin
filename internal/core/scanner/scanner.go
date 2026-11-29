@@ -23,6 +23,8 @@ const maxScanHosts = 1024
 
 // ProbeOptions configures a single probe. Empty values are sensible defaults.
 type ProbeOptions struct {
+	// ExpectedMAC binds the credentials to this device; see shellyclient.Options.
+	ExpectedMAC   string
 	Timeout       time.Duration
 	Scheme        string // "http" (default) or "https"
 	Username      string
@@ -44,11 +46,12 @@ func (o ProbeOptions) clock() clock.Clock {
 
 func (o ProbeOptions) toClientOptions() shellyclient.Options {
 	out := shellyclient.Options{
-		Timeout:  o.Timeout,
-		Scheme:   o.Scheme,
-		Username: o.Username,
-		Password: o.Password,
-		HA1:      o.HA1,
+		Timeout:     o.Timeout,
+		Scheme:      o.Scheme,
+		Username:    o.Username,
+		Password:    o.Password,
+		HA1:         o.HA1,
+		ExpectedMAC: o.ExpectedMAC,
 	}
 	if o.AllowInsecure {
 		out.TLSPolicy = shellyclient.TLSSkip

@@ -76,6 +76,7 @@ func (s *AppService) scannerProbeOptions(d models.Device, timeout time.Duration)
 		opts.Username = cred.Username
 		opts.Password = cred.Password
 		opts.HA1 = cred.HA1
+		opts.ExpectedMAC = d.MAC
 	}
 	return opts
 }
@@ -90,6 +91,7 @@ func (s *AppService) setterOptions(d models.Device, timeout time.Duration) sette
 		opts.Username = cred.Username
 		opts.Password = cred.Password
 		opts.HA1 = cred.HA1
+		opts.ExpectedMAC = d.MAC
 	}
 	return opts
 }
@@ -130,6 +132,7 @@ func (s *AppService) firmwareOptions(d models.Device, timeout time.Duration) fir
 		opts.Username = cred.Username
 		opts.Password = cred.Password
 		opts.HA1 = cred.HA1
+		opts.ExpectedMAC = d.MAC
 	}
 	return opts
 }
@@ -150,6 +153,7 @@ func (s *AppService) provisionOptions(d models.Device, credentialRef string, tim
 			opts.Username = cred.Username
 			opts.Password = cred.Password
 			opts.HA1 = cred.HA1
+			opts.ExpectedMAC = d.MAC
 			return opts
 		}
 	}
@@ -157,6 +161,7 @@ func (s *AppService) provisionOptions(d models.Device, credentialRef string, tim
 		opts.Username = cred.Username
 		opts.Password = cred.Password
 		opts.HA1 = cred.HA1
+		opts.ExpectedMAC = d.MAC
 	}
 	return opts
 }

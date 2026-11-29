@@ -16,6 +16,8 @@ import (
 // Options carries the per-device configuration used to build a shellyclient.
 // Empty values are sensible defaults (http, no auth, 5s timeout).
 type Options struct {
+	// ExpectedMAC binds the credentials to this device; see shellyclient.Options.
+	ExpectedMAC   string
 	Timeout       time.Duration
 	Scheme        string
 	Username      string
@@ -26,11 +28,12 @@ type Options struct {
 
 func (o Options) toClientOptions() shellyclient.Options {
 	out := shellyclient.Options{
-		Timeout:  o.Timeout,
-		Scheme:   o.Scheme,
-		Username: o.Username,
-		Password: o.Password,
-		HA1:      o.HA1,
+		Timeout:     o.Timeout,
+		Scheme:      o.Scheme,
+		Username:    o.Username,
+		Password:    o.Password,
+		HA1:         o.HA1,
+		ExpectedMAC: o.ExpectedMAC,
 	}
 	if o.AllowInsecure {
 		out.TLSPolicy = shellyclient.TLSSkip

@@ -205,3 +205,30 @@ func TestUpsertDevicesLeavesFirmwareCacheEmptyForNewDevice(t *testing.T) {
 		}
 	}
 }
+
+// TestForgetDeviceDropsCredentialAssignment: the assignment table has no
+// foreign key to devices, so forgetting a device has to delete its row there
+// too. Otherwise a later device reporting the same MAC inherits the group.
+func TestForgetDeviceDropsCredentialAssignment(t *testing.T) {
+	database := openTestDB(t)
+	ensureSecretboxKey(t)
+	if err := database.SaveCredentialGroup(models.CredentialGroup{Name: "g", Password: "p"}); err != nil {
+		t.Fatalf("SaveCredentialGroup: %v", err)
+	}
+	if err := database.UpsertDevice(models.Device{MAC: "AA:BB:CC:DD:EE:01", IP: "192.168.1.10", Gen: 2}); err != nil {
+		t.Fatalf("UpsertDevice: %v", err)
+	}
+	if err := database.SaveDeviceCredentialGroupAssignments([]string{"AA:BB:CC:DD:EE:01"}, "g"); err != nil {
+		t.Fatalf("assign: %v", err)
+	}
+	if err := database.ForgetDevice("192.168.1.10"); err != nil { // by IP, the harder case
+		t.Fatalf("ForgetDevice: %v", err)
+	}
+	assignments, err := database.ListDeviceCredentialGroupAssignments()
+	if err != nil {
+		t.Fatalf("list assignments: %v", err)
+	}
+	if len(assignments) != 0 {
+		t.Fatalf("assignment survived the forget: %+v", assignments)
+	}
+}

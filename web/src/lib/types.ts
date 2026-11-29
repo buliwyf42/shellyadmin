@@ -295,7 +295,7 @@ export interface ScanStatus {
   found: number;
   total: number;
   done: number;
-  pending: (Device & { is_new: boolean })[];
+  pending: (Device & { is_new: boolean; ip_changed?: boolean; previous_ip?: string })[];
 }
 
 export interface LogEntry {

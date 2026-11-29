@@ -166,6 +166,13 @@
         {#each status.pending.filter((d) => !d.is_new) as device (device.mac)}
           <div class="list-group-item list-group-item-dark">
             {device.ip} · {device.name || device.mac}
+            {#if device.ip_changed}
+              <span
+                class="badge bg-warning text-dark ms-2"
+                title="Stored address {device.previous_ip}. Add All moves this device and its credentials to {device.ip}. Check that this is really the same device."
+                >IP changed (was {device.previous_ip})</span
+              >
+            {/if}
           </div>
         {/each}
       </div>

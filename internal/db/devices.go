@@ -198,9 +198,24 @@ func upsertDeviceRow(ex dbExec, d models.Device) error {
 	return err
 }
 
+// ForgetDevice drops the device row(s) matching target (MAC or IP) and their
+// credential-group assignments. device_credential_groups has no foreign key
+// to devices, so without the second delete a later device reporting the same
+// MAC would silently inherit the forgotten device's credentials.
 func (db *DB) ForgetDevice(target string) error {
-	_, err := db.sql.Exec(`DELETE FROM devices WHERE mac = ? OR ip = ?`, target, target)
-	return err
+	tx, err := db.sql.Begin()
+	if err != nil {
+		return err
+	}
+	defer func() { _ = tx.Rollback() }()
+	if _, err := tx.Exec(`DELETE FROM device_credential_groups
+		WHERE mac IN (SELECT mac FROM devices WHERE mac = ? OR ip = ?) OR mac = ?`, target, target, target); err != nil {
+		return err
+	}
+	if _, err := tx.Exec(`DELETE FROM devices WHERE mac = ? OR ip = ?`, target, target); err != nil {
+		return err
+	}
+	return tx.Commit()
 }
 
 func (db *DB) UpsertDevice(device models.Device) error {
