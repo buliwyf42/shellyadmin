@@ -76,7 +76,7 @@ func TestLoginTOTPRequiredWhenEnrolledAndCodeMissing(t *testing.T) {
 	}
 	// Empty-code is mid-flow, not a failed login → lockout counter must
 	// not move.
-	if locked, _ := h.service.IsAccountLocked("admin"); locked {
+	if locked, _ := h.service.IsAccountLocked(loginLockKey("admin", testClientIP)); locked {
 		t.Errorf("empty totp_code bumped lockout counter")
 	}
 }
@@ -100,7 +100,7 @@ func TestLoginTOTPWrongCodeBumpsLockout(t *testing.T) {
 	for i := 0; i < services.LoginMaxFailures; i++ {
 		_ = postLoginWithTOTP(t, r, "admin", "correct-horse", "000000")
 	}
-	locked, _ := h.service.IsAccountLocked("admin")
+	locked, _ := h.service.IsAccountLocked(loginLockKey("admin", testClientIP))
 	if !locked {
 		t.Errorf("expected lockout after LoginMaxFailures wrong totp codes")
 	}

@@ -4,6 +4,18 @@ All notable changes to this project will be documented in this file.
 
 ## [Unreleased]
 
+### Security
+
+- **Any client could keep the operator locked out of the login.** The
+  failure counter was keyed on the admin account alone, and an expired
+  lockout does not reset it, so 20 failed logins from anywhere followed by
+  one failure per 15 minutes blocked every new login — the correct password
+  got 423 too. The counter and the lockout now apply per account and client
+  address. A source that fails 20 times locks only itself; the per-IP login
+  rate limit and argon2id still bound guessing per source. Behind a reverse
+  proxy, set `SHELLYADMIN_TRUSTED_PROXIES`, otherwise all clients share the
+  proxy's address and the lockout stays account-wide.
+
 ## [1.3.0] - 2026-11-16 — config backup status
 
 ### Added
