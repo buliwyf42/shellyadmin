@@ -96,6 +96,7 @@ func runRotateKey(args []string) {
 			os.Exit(1)
 		}
 		printRotationReport("DRY RUN — nothing written", report)
+		rotateSnapshotFiles(dataDir, openFn, sealFn, false)
 		fmt.Println("\nRe-run with --force to rotate. A timestamped DB backup is written first.")
 		return
 	}
@@ -113,10 +114,36 @@ func runRotateKey(args []string) {
 		os.Exit(1)
 	}
 	printRotationReport("rotated", report)
+	failed := rotateSnapshotFiles(dataDir, openFn, sealFn, true)
 	fmt.Println("\nNEXT STEP: point SHELLYADMIN_ENCRYPTION_KEY (or _FILE) at the NEW key before")
-	fmt.Println("starting the server — the old key no longer opens anything in this database.")
+	fmt.Println("starting the server — the old key no longer opens anything in this database")
+	fmt.Println("or in its auto-backup snapshots.")
+	if failed > 0 {
+		fmt.Printf("WARNING: %d snapshot(s) above could not be rotated and still open with the OLD key —\n", failed)
+		fmt.Println("delete them before retiring the old key.")
+	}
 	fmt.Println("Keep the old key and the backup until a refresh against an auth-protected")
 	fmt.Println("device succeeds, then retire both.")
+}
+
+// rotateSnapshotFiles re-seals the auto-backup snapshots next to the live DB
+// and prints one line per file. It returns how many could not be rotated.
+func rotateSnapshotFiles(dataDir string, openFn, sealFn func(string) (string, error), apply bool) int {
+	results, err := db.RotateSnapshots(dataDir, openFn, sealFn, apply)
+	if err != nil {
+		fmt.Fprintln(os.Stderr, "list snapshots:", err)
+		return 1
+	}
+	failed := 0
+	for _, r := range results {
+		if r.Err != nil {
+			failed++
+			fmt.Printf("snapshot %s: NOT rotated: %v\n", r.Path, r.Err)
+			continue
+		}
+		printRotationReport("snapshot "+r.Path, r.Report)
+	}
+	return failed
 }
 
 func printRotationReport(label string, r db.RotationReport) {
