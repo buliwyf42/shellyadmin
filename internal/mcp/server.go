@@ -41,6 +41,25 @@ func Build(database *db.DB, dataDir, token, bind, port, version string) (*http.S
 	svc := services.NewAppService(database, dataDir, func(ctx context.Context, level, msg string) {
 		_ = database.AddLogWithAttrs(level, services.SanitizeLogMessage(msg), middleware.FromContext(ctx), audit.RiskFromContext(ctx))
 	})
+	return BuildWithService(svc, token, bind, port, version)
+}
+
+// BuildWithService is Build on an existing AppService. Production must use
+// this with the process-wide service: a second AppService has its own
+// provision/firmware reservation maps, job-spawn mutex and lifecycle
+// context, so the per-device interlock between an SPA provision and an MCP
+// firmware install would not hold, and MCP-started jobs would escape
+// Stop(). Build (fresh service) stays for tests and standalone use.
+func BuildWithService(svc *services.AppService, token, bind, port, version string) (*http.Server, error) {
+	if strings.TrimSpace(token) == "" {
+		return nil, errors.New("mcp: token is required")
+	}
+	if port == "" {
+		port = "8081"
+	}
+	if bind == "" {
+		bind = "0.0.0.0"
+	}
 
 	server := mcp.NewServer(&mcp.Implementation{
 		Name:    "shellyadmin",
