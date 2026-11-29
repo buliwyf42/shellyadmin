@@ -4,6 +4,15 @@ All notable changes to this project will be documented in this file.
 
 ## [Unreleased]
 
+### Security
+
+- **`devices:write` PATs could install firmware.** `POST /api/firmware/update`
+  requires `firmware:write`, but the device action endpoint
+  (`firmware_update`, `ota_revert`) and the bulk action `set_auto_update`
+  reached the same effect with only `devices:write`. A PAT now needs
+  `firmware:write` (or `admin`) for these three actions too, the bulk dry run
+  included. Cookie sessions are unchanged.
+
 ## [1.3.0] - 2026-11-16 — config backup status
 
 ### Added
