@@ -260,8 +260,11 @@ configure:
 - Operator-IP allowlist on the proxy if the SPA is reachable from
   outside the Admin VLAN.
 - `SHELLYADMIN_TRUSTED_PROXIES=<proxy CIDR>` so the binary's
-  `ClientIP()` reads `X-Forwarded-For` correctly (per-IP rate-
-  limit accounting depends on this).
+  `ClientIP()` reads `X-Forwarded-For` correctly. Per-IP rate-limit
+  accounting depends on this, and since v1.4.0 so does the login
+  lockout: it is keyed per account and client address, so without the
+  setting every client is the proxy and one source can lock the
+  operator out again.
 
 ## Off-Host Log Forwarding (M12)
 

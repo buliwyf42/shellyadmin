@@ -30,6 +30,10 @@ Supported runtime variables:
 | `DATA_DIR`                             | SQLite + key + log directory                                                   | Default `./data`                                                                                                                                                       |
 | `PORT`                                 | HTTP listen port                                                               | Default `8080`                                                                                                                                                         |
 | `COOKIE_SECURE`                        | `true` to send the `Secure` flag on session cookies                            | Set when behind TLS                                                                                                                                                    |
+| `SHELLYADMIN_TRUSTED_PROXIES`          | Comma-separated CIDRs of reverse proxies whose `X-Forwarded-For` is trusted    | Default empty (no proxy trusted). Set behind a proxy: rate limits and, since v1.4.0, the login lockout are keyed per client IP                                         |
+| `SHELLYADMIN_MCP_PORT`                 | Port of the optional MCP listener                                              | Default `8081`. The listener only starts when an MCP token is set (env or Settings)                                                                                    |
+| `SHELLYADMIN_MCP_BIND`                 | Bind address of the MCP listener                                               | Default `127.0.0.1`. Set `0.0.0.0` (and publish the port) only if MCP clients on the LAN need it                                                                       |
+| `SHELLYADMIN_METRICS_BIND`             | `host:port` of the optional Prometheus metrics listener                        | Default empty = off. **Unauthenticated** — bind to `127.0.0.1` or firewall it to the Prometheus host                                                                   |
 
 Recommended:
 
