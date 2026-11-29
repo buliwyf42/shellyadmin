@@ -81,6 +81,13 @@ All notable changes to this project will be documented in this file.
   once. At most two now run concurrently process-wide (about 192 MiB peak);
   further requests wait their turn, each derivation takes about 0.1 s.
 
+- **MCP `get_template` returned passwords in clear.** Templates hold the
+  device admin password (`auth.pass`), Wi-Fi PSKs and the MQTT password, and
+  `get_template` returned the stored JSON unchanged to the MCP token holder
+  and the model context, while `list_credentials` hides the same class of
+  secret. The tool now replaces every pass / password / secret / ha1 value
+  with `[redacted]`, using the same rule as the redacted backup export.
+
 ## [1.3.0] - 2026-11-16 — config backup status
 
 ### Added
