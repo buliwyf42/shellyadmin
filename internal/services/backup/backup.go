@@ -17,6 +17,7 @@ import (
 	"fmt"
 	"strings"
 
+	"shellyadmin/internal/core/secretbox"
 	"shellyadmin/internal/models"
 	"shellyadmin/internal/services/credentials"
 	"shellyadmin/internal/services/validation"
@@ -67,20 +68,28 @@ type Store interface {
 
 // Service hosts Export + Import.
 type Service struct {
-	store  Store
-	groups *credentials.Service
-	log    func(level, msg string)
+	store        Store
+	groups       *credentials.Service
+	saveSettings func(models.AppSettings) error
+	log          func(level, msg string)
 }
 
 // New constructs a Service. log may be nil (a no-op default is used). groups
 // is used to mirror imported credential groups through
 // credentials.Service.SaveGroup so the admin-mirror credential row is
 // created the same way the SaveCredentialGroup API does.
-func New(store Store, groups *credentials.Service, log func(level, msg string)) *Service {
+//
+// saveSettings persists the restored settings. Production passes
+// settings.Service.Save, which seals the MCP token and reconciles the live
+// MCP listener; nil falls back to the raw store (tests without MCP).
+func New(store Store, groups *credentials.Service, saveSettings func(models.AppSettings) error, log func(level, msg string)) *Service {
 	if log == nil {
 		log = func(string, string) {}
 	}
-	return &Service{store: store, groups: groups, log: log}
+	if saveSettings == nil {
+		saveSettings = store.SaveSettings
+	}
+	return &Service{store: store, groups: groups, saveSettings: saveSettings, log: log}
 }
 
 // Export builds a bundle from the persisted settings + templates +
@@ -131,6 +140,15 @@ func (s *Service) Export(includeSecrets bool) (BackupExport, error) {
 func (s *Service) Import(data BackupExport, apply bool) (ImportReport, error) {
 	if data.Version == 0 {
 		return ImportReport{}, errors.New("backup payload missing version")
+	}
+	// Export writes the MCP token as stored, i.e. sealed. Open it so a
+	// faithful round-trip validates; Save seals it again on apply.
+	if secretbox.IsBlob(data.Settings.MCPToken) {
+		plain, err := secretbox.OpenString(data.Settings.MCPToken)
+		if err != nil {
+			return ImportReport{}, fmt.Errorf("mcp token in backup cannot be decrypted with this instance's key: %w", err)
+		}
+		data.Settings.MCPToken = plain
 	}
 	if err := validation.Settings(data.Settings); err != nil {
 		return ImportReport{}, fmt.Errorf("invalid settings: %w", err)
@@ -263,7 +281,7 @@ func (s *Service) Import(data BackupExport, apply bool) (ImportReport, error) {
 		return report, nil
 	}
 
-	if err := s.store.SaveSettings(data.Settings); err != nil {
+	if err := s.saveSettings(data.Settings); err != nil {
 		return ImportReport{}, err
 	}
 	for name, content := range data.Templates {

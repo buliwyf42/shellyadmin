@@ -4,6 +4,107 @@ All notable changes to this project will be documented in this file.
 
 ## [Unreleased]
 
+### Security
+
+- **The redacted backup export leaked credential-group secrets.**
+  `GET /api/backup/export` without `include_secrets` only redacted template
+  JSON. Credential groups went into the bundle with their decrypted `password`
+  and `ha1`, so `shellyadmin-backup-redacted.json` held every group secret in
+  plain text. The redacted export now writes `[redacted]` for both fields.
+  Importing such a bundle keeps the stored value for an existing group and
+  rejects a group that does not exist yet. Treat any redacted backup file
+  exported before this fix as containing live device credentials.
+
+- **Any client could keep the operator locked out of the login.** The
+  failure counter was keyed on the admin account alone, and an expired
+  lockout does not reset it, so 20 failed logins from anywhere followed by
+  one failure per 15 minutes blocked every new login — the correct password
+  got 423 too. The counter and the lockout now apply per account and client
+  address. A source that fails 20 times locks only itself; the per-IP login
+  rate limit and argon2id still bound guessing per source. Behind a reverse
+  proxy, set `SHELLYADMIN_TRUSTED_PROXIES`, otherwise all clients share the
+  proxy's address and the lockout stays account-wide.
+
+- **`settings:write` PATs could reach admin-only authority.** Through
+  `POST /api/settings` such a token could enable the MCP listener with a token
+  of its own choosing, which unlocks every device and firmware tool. It could
+  also point `audit_webhook_url` at any host and so receive the audit log,
+  which only `admin` may read, or set `audit_retention_days` to 1, which
+  deletes the history that only `admin` may clear. Changing `mcp_enabled`,
+  `mcp_token`, `audit_webhook_url`, `audit_webhook_min_level` or
+  `audit_retention_days` through a PAT now requires the `admin` scope; the
+  response is 403 with the offending fields. Cookie sessions are unchanged.
+
+- **`devices:write` PATs could install firmware.** `POST /api/firmware/update`
+  requires `firmware:write`, but the device action endpoint
+  (`firmware_update`, `ota_revert`) and the bulk action `set_auto_update`
+  reached the same effect with only `devices:write`. A PAT now needs
+  `firmware:write` (or `admin`) for these three actions too, the bulk dry run
+  included. Cookie sessions are unchanged.
+
+- **Device credentials followed the stored IP, not the device.** Refresh,
+  firmware, setter and provisioning calls sent a device's Digest credentials
+  to whatever host answered at its stored address, and a refresh could
+  overwrite the row with another device's data. The client now withholds
+  credentials until the host's unauthenticated `/shelly` reports the stored
+  MAC, never answers a 401 on `/shelly` with credentials, and a mismatch is
+  recorded on the row as `identity mismatch` instead. Forgetting a device
+  now also deletes its credential-group assignment, so a later device with
+  the same MAC no longer inherits it. The scan marks known devices that
+  answer on a new address (`ip_changed`, `previous_ip`, badge on the Scan
+  page) before "Add All" moves them. Shelly devices have no cryptographic
+  identity, so a host that deliberately reports the right MAC is still
+  indistinguishable from the device.
+
+- **`shellyctl reset-auth` left the old login's access in place.** It only
+  deleted the operator row, so every pre-reset session cookie and personal
+  access token kept full API access, even while the instance sat in setup
+  mode, and a re-setup under the same username still demanded the old TOTP
+  factor. It now also deletes all sessions, access tokens, the TOTP
+  enrollment and the lockout counters in the same transaction, and prints
+  how many of each it removed.
+
+- **An unconfigured instance could be claimed from another website.**
+  `POST /api/setup` is public while no login exists and accepted any
+  `Content-Type`, so a page on any site opened by someone on the LAN could
+  create the operator login with a `text/plain` fetch or a form post — both
+  are sent cross-origin without a CORS preflight. Setup now requires
+  `Content-Type: application/json`, rejects `Sec-Fetch-Site` values other than
+  `same-origin`/`none`, and rejects an `Origin` that does not match the
+  request host. Behind a reverse proxy the forwarded `Host` must match the
+  browser's origin (Traefik's default). DNS rebinding is not covered.
+
+- **Unauthenticated logins could exhaust memory.** Every login and setup
+  request runs an argon2id derivation that allocates 96 MiB, before any
+  lockout check, and the only limit was 10 requests per minute per client IP.
+  A client with many source addresses could run dozens of derivations at
+  once. At most two now run concurrently process-wide (about 192 MiB peak);
+  further requests wait their turn, each derivation takes about 0.1 s.
+
+- **MCP `get_template` returned passwords in clear.** Templates hold the
+  device admin password (`auth.pass`), Wi-Fi PSKs and the MQTT password, and
+  `get_template` returned the stored JSON unchanged to the MCP token holder
+  and the model context, while `list_credentials` hides the same class of
+  secret. The tool now replaces every pass / password / secret / ha1 value
+  with `[redacted]`, using the same rule as the redacted backup export.
+
+- **MCP `execute_device_action` could act on a different device than the
+  preview showed.** The confirmed call re-resolved the raw target (MAC, IP or
+  device name, first match), and device names come from the devices
+  themselves. A name or IP that matches more than one device is now an error
+  ("use the MAC"), the confirmed call executes against the MAC resolved in
+  that call, and the preview shows the firmware stage for `firmware_update`.
+  The single `confirm` flag stays as decided in ADR-0011 (see the addendum
+  there for why a preview token would not help).
+
+- **Backup import stored the MCP token unencrypted and left the listener
+  running.** Restored settings were written straight to the database instead
+  of through the settings service: a plaintext `mcp_token` in the bundle stayed
+  unsealed at rest (and `rotate-key` skipped it), and a restore that disabled
+  MCP or changed its token left the running listener on the old state until
+  a restart. Import now uses the same save path as the settings page. It also
+  accepts the sealed token an export writes, so a backup round-trips.
+
 ## [1.3.0] - 2026-11-16 — config backup status
 
 ### Added

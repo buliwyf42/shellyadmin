@@ -8,6 +8,7 @@ import (
 	"testing"
 	"time"
 
+	"shellyadmin/internal/core/secretbox"
 	"shellyadmin/internal/db"
 	"shellyadmin/internal/models"
 	mcpctl "shellyadmin/internal/services/mcp"
@@ -215,5 +216,49 @@ func TestStartMCPFromConfigUsesSettingsWhenEnvUnset(t *testing.T) {
 	}
 	if got := lastToken.Load(); got == nil || *got != tok {
 		t.Errorf("save reconcile saw %v, want %q", got, tok)
+	}
+}
+
+// TestImportBackupSealsTokenAndReconcilesMCP: a restore used to write the
+// settings through the raw store, so a plaintext mcp_token stayed unsealed at
+// rest and the running listener kept the old state until restart. It now goes
+// through the same path as SaveSettings.
+func TestImportBackupSealsTokenAndReconcilesMCP(t *testing.T) {
+	var builds atomic.Int32
+	var lastToken atomic.Pointer[string]
+	database, svc := newTestServiceWithMCPBuilder(t, trackingBuilder(t, &builds, &lastToken), "")
+	plain := "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"
+	base := models.AppSettings{Subnets: []string{"192.168.1.0/30"}, ScanTimeout: 2, RefreshTimeout: 5, ScanConcurrency: 64}
+
+	enabled := base
+	enabled.MCPEnabled, enabled.MCPToken = true, plain
+	if _, err := svc.ImportBackup(BackupExport{Version: 3, Settings: enabled}, true); err != nil {
+		t.Fatalf("ImportBackup(enabled): %v", err)
+	}
+	raw, err := database.GetSettings()
+	if err != nil {
+		t.Fatalf("GetSettings: %v", err)
+	}
+	if raw.MCPToken == plain || !secretbox.IsBlob(raw.MCPToken) {
+		t.Fatalf("restored mcp_token stored unsealed: %q", raw.MCPToken)
+	}
+	if !svc.MCPRunning() {
+		t.Fatal("listener not started by the restore")
+	}
+
+	// A faithful round-trip: the exported bundle carries the sealed blob.
+	exported, err := svc.ExportBackup(true)
+	if err != nil {
+		t.Fatalf("ExportBackup: %v", err)
+	}
+	if _, err := svc.ImportBackup(exported, false); err != nil {
+		t.Fatalf("re-importing an exported bundle failed: %v", err)
+	}
+
+	if _, err := svc.ImportBackup(BackupExport{Version: 3, Settings: base}, true); err != nil {
+		t.Fatalf("ImportBackup(disabled): %v", err)
+	}
+	if svc.MCPRunning() {
+		t.Fatal("listener still running after a restore that disables MCP")
 	}
 }
