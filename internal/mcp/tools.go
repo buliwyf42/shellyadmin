@@ -14,6 +14,7 @@ import (
 	"shellyadmin/internal/db"
 	"shellyadmin/internal/models"
 	"shellyadmin/internal/services"
+	"shellyadmin/internal/services/backup"
 )
 
 // register wires every read-only tool onto the given server. The audit
@@ -386,9 +387,16 @@ func registerTemplateTools(server *mcp.Server, svc *services.AppService) {
 
 	mcp.AddTool(server, &mcp.Tool{
 		Name:        "get_template",
-		Description: "Fetch a provisioning template by name (returns the raw JSON content and its credential reference, if any).",
+		Description: "Fetch a provisioning template by name (returns the JSON content and its credential reference, if any). Password, secret and HA1 values in the content are replaced by \"[redacted]\".",
 	}, tool(svc, "get_template", func(_ context.Context, in GetTemplateInput) (services.TemplateRecord, error) {
-		return svc.GetTemplate(strings.TrimSpace(in.Name))
+		rec, err := svc.GetTemplate(strings.TrimSpace(in.Name))
+		if err != nil {
+			return rec, err
+		}
+		// Templates carry device admin, Wi-Fi and MQTT passwords in clear;
+		// MCP must not hand them out (see redact.go).
+		rec.Content = backup.RedactTemplateSecrets(rec.Content)
+		return rec, nil
 	}))
 }
 

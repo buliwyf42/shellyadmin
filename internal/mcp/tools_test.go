@@ -327,3 +327,38 @@ func TestGetSettingsRedactsMCPToken(t *testing.T) {
 		t.Errorf("get_settings response leaks the plaintext MCP token: %s", blob)
 	}
 }
+
+// TestGetTemplateRedactsSecrets: templates carry the device admin password
+// (auth.pass), Wi-Fi PSKs and the MQTT password in clear. get_template must not
+// return them — list_credentials already hides the same class of secret.
+func TestGetTemplateRedactsSecrets(t *testing.T) {
+	database, session := connectInMemory(t)
+	content := `{"auth":{"user":"admin","pass":"DeviceAdmin-do-not-leak"},` +
+		`"wifi":{"sta":{"ssid":"home","pass":"WifiPSK-do-not-leak"}},` +
+		`"mqtt":{"server":"mqtt.home.lan:1883","user":"shelly","pass":"Mqtt-do-not-leak"}}`
+	if err := database.SaveTemplate("fleet", content, ""); err != nil {
+		t.Fatalf("SaveTemplate: %v", err)
+	}
+	res, err := session.CallTool(context.Background(), &mcp.CallToolParams{
+		Name:      "get_template",
+		Arguments: map[string]any{"name": "fleet"},
+	})
+	if err != nil {
+		t.Fatalf("CallTool: %v", err)
+	}
+	if res.IsError {
+		t.Fatalf("tool error: %+v", res)
+	}
+	blob, _ := json.Marshal(res.StructuredContent)
+	body := string(blob)
+	for _, secret := range []string{"DeviceAdmin-do-not-leak", "WifiPSK-do-not-leak", "Mqtt-do-not-leak"} {
+		if contains(body, secret) {
+			t.Errorf("get_template leaks %q: %s", secret, body)
+		}
+	}
+	for _, keep := range []string{"home", "mqtt.home.lan:1883", "shelly"} {
+		if !contains(body, keep) {
+			t.Errorf("get_template lost non-secret value %q: %s", keep, body)
+		}
+	}
+}
