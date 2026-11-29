@@ -32,6 +32,29 @@ const (
 	recommendedMinMemory uint32 = 96 * 1024
 )
 
+// maxConcurrentArgon caps how many argon2id derivations run at once across
+// the process. Each one allocates its memory parameter (96 MiB for current
+// hashes), and the login and setup routes run one per request before any
+// lockout check, limited only per client IP. Without a global cap, a client
+// with many source addresses could drive memory to N × 10 × 96 MiB.
+// ponytail: fixed at 2 (≈192 MiB peak); further requests wait their turn,
+// each derivation takes ~0.1 s. Make it a setting if a deployment needs more
+// parallel logins.
+const maxConcurrentArgon = 2
+
+var argonSlots = make(chan struct{}, maxConcurrentArgon)
+
+// argonIDKey is argon2.IDKey; a variable so the concurrency test can observe
+// how many derivations run at once.
+var argonIDKey = argon2.IDKey
+
+// deriveArgon2id runs one derivation inside a global slot.
+func deriveArgon2id(password, salt []byte, time, memory uint32, threads uint8, keyLen uint32) []byte {
+	argonSlots <- struct{}{}
+	defer func() { <-argonSlots }()
+	return argonIDKey(password, salt, time, memory, threads, keyLen)
+}
+
 // HashPassword produces a PHC-formatted argon2id string from the supplied
 // plaintext. The output can be stored as-is and round-tripped through
 // VerifyPassword.
@@ -43,7 +66,7 @@ func HashPassword(plain string) (string, error) {
 	if _, err := rand.Read(salt); err != nil {
 		return "", err
 	}
-	hash := argon2.IDKey([]byte(plain), salt, argonTime, argonMemory, argonThreads, argonKeyLen)
+	hash := deriveArgon2id([]byte(plain), salt, argonTime, argonMemory, argonThreads, argonKeyLen)
 	return fmt.Sprintf(
 		"$argon2id$v=%d$m=%d,t=%d,p=%d$%s$%s",
 		argon2.Version, argonMemory, argonTime, argonThreads,
@@ -83,7 +106,7 @@ func VerifyPassword(plain, phc string) (bool, error) {
 	if err != nil {
 		return false, fmt.Errorf("decode hash: %w", err)
 	}
-	got := argon2.IDKey([]byte(plain), salt, t, m, p, uint32(len(expected)))
+	got := deriveArgon2id([]byte(plain), salt, t, m, p, uint32(len(expected)))
 	return subtle.ConstantTimeCompare(got, expected) == 1, nil
 }
 
