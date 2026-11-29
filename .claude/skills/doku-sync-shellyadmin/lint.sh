@@ -76,6 +76,14 @@ if ctx=$(gh api repos/{owner}/{repo}/branches/main/protection --jq '.required_st
     grep -qF "\`$c\`" "$f" || echo "FUND  Required Check \`$c\` fehlt in $f"; done; done <<<"$ctx"
 else echo "WARN  Branch Protection nicht lesbar (gh?) — Check 9 übersprungen"; fi
 
+# 10. Jede Env-Variable, die der Server liest, steht in docs/DEPLOYMENT.md (2026-11-29:
+#     SHELLYADMIN_TRUSTED_PROXIES und das unauthentifizierte SHELLYADMIN_METRICS_BIND fehlten).
+#     Ausgenommen: Build-Overrides und Variablen der Lese-CLI (stehen in ADR-0016).
+envskip='^(GIT_COMMIT|SHELLYADMIN_VERSION|SHELLYADMIN_TOKEN|SHELLYADMIN_URL)$'
+grep -ohE '(getenv|DecodeSecretValue|decodeKeyEnv|os\.Getenv)\("[A-Z_]+"' cmd/shellyctl/*.go |
+  grep -oE '"[A-Z_]+"' | tr -d '"' | sort -u | grep -vE "$envskip" | while IFS= read -r v; do
+  grep -qF "\`$v" docs/DEPLOYMENT.md || echo "FUND  Env-Variable $v fehlt in docs/DEPLOYMENT.md"; done
+
 }
 out=$(main 2>&1); printf '%s\n' "$out"
 c=$(grep -c '^FUND' <<<"$out"); echo "--- $c Funde"; [ "$c" = 0 ]

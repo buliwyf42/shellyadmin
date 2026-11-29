@@ -57,7 +57,7 @@ layer covers and what is explicitly out of scope.
 | **Information Disclosure** | MCP token in browser history / proxy logs (URL-path form) | Header form preferred (documented); token-format regex blocks `/` (Q14) | Documentation in ADR-0011 caveat |
 | **Information Disclosure** | XSS-grabbed CSRF token | CSRF no longer echoed as response header (Q12); SameSite=Strict (Q21) | Trusted-Types CSP (S17), no `unsafe-inline` (M6) |
 | **Information Disclosure** | Volume-snapshot exfil reveals both DB and encryption key | External key requirement (S6) — operator must store key separately | HSM/PKCS11 slot (T4) |
-| **Denial of Service** | Login brute-force | Argon2 cost + LoginRateLimit + AccountLockout (Q20) | TOTP raises bar further |
+| **Denial of Service** | Login brute-force | Argon2 cost + LoginRateLimit + AccountLockout (Q20), keyed per account **and** client IP since v1.4.0 so one source cannot lock the operator out everywhere; argon2id derivations capped at 2 concurrent process-wide (v1.4.0) | TOTP raises bar further |
 | **Denial of Service** | audit_log fill consumes disk | Retention job (S1) | Off-host forward (T11) |
 | **Denial of Service** | MCP token stolen, unbounded RPS | MCP rate-limit middleware (S8) | — |
 | **Elevation of Privilege** | Compromised image → container-root | Container hardening (read-only FS, cap_drop ALL, no-new-privileges, USER shelly in S14) + Cosign sign+verify (S3 + operator-side gate) | SLSA attestation chain |

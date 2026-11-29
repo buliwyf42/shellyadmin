@@ -243,8 +243,12 @@ unifies background-worker state, audit-log routing, and MCP-controller
 state into one process-wide service.
 
 Test seam: `MCPBuilder` is a function-typed field on the controller.
-Production code passes `mcp.Build` (in `main.go`, to avoid a
-services↔mcp import cycle in the package itself). Tests pass a stub
+Production code passes a closure calling `mcp.BuildWithService` with
+the shared service (in `main.go`, to avoid a services↔mcp import cycle in
+the package itself). Until v1.4.0 it passed `mcp.Build`, which constructs
+a second AppService — so the MCP surface did not share the reservation
+maps or lifecycle this section describes; see the 2026-11-29 addendum
+further down. Tests pass a stub
 that returns an `*http.Server` bound to an httptest listener so
 the lifecycle transitions execute without conflicting on real ports.
 See `internal/services/app_mcp_test.go` for the five lifecycle cases:

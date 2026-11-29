@@ -28,7 +28,8 @@ vollständige aussieht). Volle Ausgabe lesen oder in eine Datei schreiben und `g
    `plans/README.md` „Planned" nennen keine schon ausgelieferte Version · MCP-Toolzahl in
    CLAUDE.md/ARCHITECTURE.md = `AddTool`-Aufrufe im Code · `README.md` ↔ `README.de.md`
    gleiche Gliederung · jeder Required Check der Branch Protection steht in CLAUDE.md und
-   `docs/DEVELOPMENT.md`.
+   `docs/DEVELOPMENT.md` · jede Env-Variable, die `cmd/shellyctl` liest, steht in
+   `docs/DEPLOYMENT.md` (Ausnahmen: Ignore-Liste in Check 10).
    **Jeden Fund abarbeiten, nicht nur melden.** Ein Fehlalarm wird im Skript behoben (Ignore-Liste
    in Check 2), nicht wegdiskutiert. `WARN Branch Protection nicht lesbar` heißt: Check 9 lief
    **nicht** — ein grüner Lauf beweist dann nichts über die Checks.

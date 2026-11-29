@@ -117,7 +117,7 @@ docker run -d \
   ghcr.io/buliwyf42/shellyadmin:latest
 ```
 
-Then open `http://localhost:8080` and create the admin account on the **first-run setup** screen. Forgot the password later? `docker exec shellyadmin shellyctl reset-auth --force` returns the instance to setup mode.
+Then open `http://localhost:8080` and create the admin account on the **first-run setup** screen. Forgot the password later? `docker exec shellyadmin shellyctl reset-auth --force` returns the instance to setup mode and revokes all sessions and access tokens (integrations need a new token afterwards).
 
 `SHELLYADMIN_ENCRYPTION_KEY` is **required** since v0.3.0 — the container won't start without it. Generate it once and **reuse the same value** on every recreate; swapping in a new key without rotation orphans all stored credentials. To rotate to a new key deliberately, use `shellyctl rotate-key` (v0.5.3) — see [docs/SECURITY.md](docs/SECURITY.md).
 
