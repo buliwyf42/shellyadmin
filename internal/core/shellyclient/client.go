@@ -49,6 +49,12 @@ type Options struct {
 	HA1          string    // optional precomputed SHA-256 / MD5 HA1
 	AllowUpgrade bool      // follow http→https 30x redirects and remember the new scheme
 	UserAgent    string    // overrides the default UA
+	// ExpectedMAC binds the credentials to one device. When set (together with
+	// Username), the client sends no Authorization header until the host's
+	// unauthenticated /shelly reports this MAC; a different MAC fails every
+	// call with ErrIdentityMismatch. Guards against a stored IP that now
+	// belongs to another host.
+	ExpectedMAC string
 }
 
 // Client is safe for concurrent use across calls to the same device.
@@ -59,6 +65,9 @@ type Client struct {
 	mu     sync.Mutex
 	nonce  *digestState // last challenge from the device, if any
 	scheme string       // current scheme (may have upgraded from http to https)
+	// identity is the result of the ExpectedMAC check: 0 = not checked yet,
+	// 1 = /shelly reported ExpectedMAC, -1 = it reported another MAC.
+	identity int
 }
 
 type digestState struct {
@@ -75,6 +84,9 @@ var (
 	ErrAuthRequired   = errors.New("shellyclient: authentication required")
 	ErrAuthLockout    = errors.New("shellyclient: device locked out (brute-force protection)")
 	ErrTLSCertInvalid = errors.New("shellyclient: TLS certificate validation failed")
+	// ErrIdentityMismatch: the host at the address is not the device the
+	// credentials belong to (see Options.ExpectedMAC). No credentials were sent.
+	ErrIdentityMismatch = errors.New("shellyclient: host reports a different MAC than the expected device")
 )
 
 // maxResponseBytes caps how much of a device response is buffered into memory.
@@ -138,11 +150,24 @@ func (c *Client) Probe(ctx context.Context, ip string) (map[string]any, error) {
 	if err != nil {
 		return nil, err
 	}
-	resp, err := c.do(ctx, req, ip)
+	// /shelly never needs auth on a Shelly, so a 401 here is not answered
+	// with credentials: that would hand a Digest response to whatever host
+	// holds the address before its identity is known.
+	resp, err := c.httpc.Do(req)
 	if err != nil {
+		if isCertError(err) {
+			return nil, ErrTLSCertInvalid
+		}
 		return nil, err
 	}
 	defer resp.Body.Close()
+	if resp.StatusCode == http.StatusUnauthorized {
+		// Same split as do(): only a Digest challenge looks like a Shelly.
+		if strings.HasPrefix(strings.ToLower(strings.TrimSpace(resp.Header.Get("WWW-Authenticate"))), "digest ") {
+			return nil, ErrAuthRequired
+		}
+		return nil, fmt.Errorf("shellyclient: %s returned 401 with non-Digest challenge (likely not a Shelly device)", ip)
+	}
 	if resp.StatusCode >= 400 {
 		return nil, fmt.Errorf("shellyclient: probe %s returned %s", ip, resp.Status)
 	}
@@ -162,7 +187,53 @@ func (c *Client) Probe(ctx context.Context, ip string) (map[string]any, error) {
 	if err := json.Unmarshal(body, &out); err != nil {
 		return nil, fmt.Errorf("shellyclient: probe %s: invalid json: %w", ip, err)
 	}
+	if c.opts.ExpectedMAC != "" {
+		mac, _ := out["mac"].(string)
+		c.mu.Lock()
+		if normalizeMAC(mac) == normalizeMAC(c.opts.ExpectedMAC) {
+			c.identity = 1
+		} else {
+			c.identity = -1
+		}
+		c.mu.Unlock()
+	}
 	return out, nil
+}
+
+// VerifyIdentity runs the Options.ExpectedMAC check now. It returns nil when
+// no expected MAC or no credentials are set.
+func (c *Client) VerifyIdentity(ctx context.Context, ip string) error {
+	return c.checkIdentity(ctx, ip)
+}
+
+// checkIdentity enforces Options.ExpectedMAC before any credential leaves
+// the process. The first credentialed call runs Probe once; the verdict is
+// cached for the lifetime of the client.
+func (c *Client) checkIdentity(ctx context.Context, ip string) error {
+	if c.opts.ExpectedMAC == "" || c.opts.Username == "" {
+		return nil
+	}
+	c.mu.Lock()
+	state := c.identity
+	c.mu.Unlock()
+	if state == 0 {
+		if _, err := c.Probe(ctx, ip); err != nil {
+			return fmt.Errorf("shellyclient: verify identity of %s: %w", ip, err)
+		}
+		c.mu.Lock()
+		state = c.identity
+		c.mu.Unlock()
+	}
+	if state < 0 {
+		return fmt.Errorf("%w (expected %s at %s)", ErrIdentityMismatch, c.opts.ExpectedMAC, ip)
+	}
+	return nil
+}
+
+// normalizeMAC mirrors scanner.normalizeMAC (import cycle): upper case,
+// separators dropped.
+func normalizeMAC(mac string) string {
+	return strings.ToUpper(strings.NewReplacer(":", "", "-", "", ".", "").Replace(strings.TrimSpace(mac)))
 }
 
 // RPC issues a JSON-RPC 2.0 POST to /rpc and returns the parsed `result` object.
@@ -304,6 +375,9 @@ func (c *Client) buildRequest(ctx context.Context, method, ip, path string, body
 // do executes req with transparent digest-auth challenge/response. It also
 // upgrades scheme to https if the device redirects (when AllowUpgrade is set).
 func (c *Client) do(ctx context.Context, req *http.Request, ip string) (*http.Response, error) {
+	if err := c.checkIdentity(ctx, ip); err != nil {
+		return nil, err
+	}
 	// Attach a precomputed Authorization header if we already have a fresh nonce.
 	c.attachAuth(req)
 	resp, err := c.httpc.Do(req)

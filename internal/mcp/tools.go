@@ -212,6 +212,10 @@ type ScanPendingItem struct {
 	Model string `json:"model"`
 	Gen   int    `json:"gen"`
 	App   string `json:"app"`
+	// IPChanged / PreviousIP: a known MAC now answers on another address.
+	// confirm_scan would move the row, and its credentials, to IP.
+	IPChanged  bool   `json:"ip_changed,omitempty"`
+	PreviousIP string `json:"previous_ip,omitempty"`
 }
 
 type ScanStatusOutput struct {

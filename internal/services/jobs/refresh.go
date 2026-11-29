@@ -12,6 +12,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"strings"
 	"sync"
 	"time"
 
@@ -50,6 +51,12 @@ func (s *Service) RefreshDevice(ctx context.Context, target string) ([]models.De
 	attemptedAt := time.Now().UTC().Format(time.RFC3339)
 	opts := s.host.ScannerProbeOptions(*current, timeout)
 	probed := scanner.ProbeDeviceWithOptions(ctx, current.IP, opts, s.host.Log)
+	if markIdentityMismatch(current, probed, attemptedAt) {
+		if err := s.store.UpsertDevice(*current); err != nil {
+			return nil, err
+		}
+		return s.host.GetDevices()
+	}
 	if probed == nil {
 		current.LastRefreshAttempt = attemptedAt
 		current.LastRefreshOK = false
@@ -213,7 +220,10 @@ func (s *Service) runRefreshJob(ctx context.Context, jobID int64, done chan<- er
 				attemptedAt := time.Now().UTC().Format(time.RFC3339)
 				updated := device
 				probeOpts := s.host.ScannerProbeOptions(device, timeout)
-				if found := scanner.ProbeDeviceWithOptions(ctx, device.IP, probeOpts, s.host.Log); found != nil && !found.AuthRequired {
+				found := scanner.ProbeDeviceWithOptions(ctx, device.IP, probeOpts, s.host.Log)
+				if markIdentityMismatch(&updated, found, attemptedAt) {
+					// recorded on the row; the branches below would overwrite it
+				} else if found != nil && !found.AuthRequired {
 					found.DeviceNum = device.DeviceNum
 					found.FirstSeen = device.FirstSeen
 					found.LastRefreshAttempt = attemptedAt
@@ -297,4 +307,30 @@ func (s *Service) runRefreshJob(ctx context.Context, jobID int64, done chan<- er
 		s.host.LogCtx(ctx, "error", fmt.Sprintf("refresh job %d: complete-success write failed: %v", jobID, cerr))
 	}
 	done <- nil
+}
+
+const identityMismatchPrefix = "identity mismatch: "
+
+// markIdentityMismatch handles a stored IP that now answers as a different
+// Shelly (DHCP moved the address, or another host took it). The row keeps its
+// own identity instead of being overwritten with the other device's data, and
+// records the mismatch as a failed refresh. shellyclient already withheld the
+// credentials (Options.ExpectedMAC). Returns true when it marked the row.
+func markIdentityMismatch(row *models.Device, probed *models.Device, attemptedAt string) bool {
+	if probed == nil || probed.MAC == "" || row.MAC == "" || sameMAC(probed.MAC, row.MAC) {
+		return false
+	}
+	row.LastRefreshAttempt = attemptedAt
+	row.LastRefreshOK = false
+	row.LastRefreshError = fmt.Sprintf("%s%s now answers as %s; rescan to update the address", identityMismatchPrefix, row.IP, probed.MAC)
+	row.ConsecutiveMisses++
+	if row.ConsecutiveMisses >= 2 {
+		row.Online = false
+	}
+	return true
+}
+
+func sameMAC(a, b string) bool {
+	strip := strings.NewReplacer(":", "", "-", "")
+	return strings.EqualFold(strip.Replace(a), strip.Replace(b))
 }

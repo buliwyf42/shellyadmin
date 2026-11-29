@@ -136,6 +136,17 @@ func (s *Service) ScanStatus() (ScanStatus, error) {
 	for _, mac := range payload.ExistingMACs {
 		existing[mac] = true
 	}
+	// Current address of every inventoried MAC, so a known device that now
+	// answers on a different IP is flagged before ConfirmScan rebinds the
+	// row (and its credentials) to the new address.
+	storedIP := map[string]string{}
+	if inventory, lerr := s.store.ListDevices(); lerr == nil {
+		for _, d := range inventory {
+			storedIP[d.MAC] = d.IP
+		}
+	} else {
+		s.host.Log("warn", fmt.Sprintf("scan status: list devices: %v", lerr))
+	}
 	pending := make([]map[string]any, 0, len(result.Pending))
 	for _, device := range result.Pending {
 		body, merr := json.Marshal(device)
@@ -149,6 +160,10 @@ func (s *Service) ScanStatus() (ScanStatus, error) {
 			continue
 		}
 		raw["is_new"] = !existing[device.MAC]
+		if prev, ok := storedIP[device.MAC]; ok && prev != "" && prev != device.IP {
+			raw["ip_changed"] = true
+			raw["previous_ip"] = prev
+		}
 		pending = append(pending, raw)
 	}
 	return ScanStatus{

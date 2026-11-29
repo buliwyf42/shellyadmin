@@ -21,6 +21,8 @@ import (
 // Options carries the per-device configuration used to build a shellyclient.
 // Empty values yield an unauthenticated http client (legacy behaviour).
 type Options struct {
+	// ExpectedMAC binds the credentials to this device; see shellyclient.Options.
+	ExpectedMAC   string
 	Timeout       time.Duration
 	Scheme        string
 	Username      string
@@ -31,11 +33,12 @@ type Options struct {
 
 func (o Options) toClientOptions() shellyclient.Options {
 	out := shellyclient.Options{
-		Timeout:  o.Timeout,
-		Scheme:   o.Scheme,
-		Username: o.Username,
-		Password: o.Password,
-		HA1:      o.HA1,
+		Timeout:     o.Timeout,
+		Scheme:      o.Scheme,
+		Username:    o.Username,
+		Password:    o.Password,
+		HA1:         o.HA1,
+		ExpectedMAC: o.ExpectedMAC,
 	}
 	if o.AllowInsecure {
 		out.TLSPolicy = shellyclient.TLSSkip
@@ -68,6 +71,10 @@ func ProvisionDevice(ctx context.Context, ip string, template map[string]interfa
 func ProvisionDeviceWithOptions(ctx context.Context, ip string, template map[string]interface{}, opts Options) (DeviceInfo, []SectionResult) {
 	client := shellyclient.New(opts.toClientOptions())
 	info, serial := identify(ctx, client, ip)
+	if err := client.VerifyIdentity(ctx, ip); err != nil {
+		// Wrong host at the stored IP: send neither credentials nor template.
+		return info, []SectionResult{{Section: "identity", Status: "failed", Detail: err.Error()}}
+	}
 	name := resolvedDeviceName(ctx, client, ip, info, serial)
 	if strings.TrimSpace(info.Name) == "" {
 		info.Name = name
