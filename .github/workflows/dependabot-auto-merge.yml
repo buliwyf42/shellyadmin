@@ -21,7 +21,10 @@ permissions:
 
 jobs:
   auto-merge:
-    if: github.actor == 'dependabot[bot]'
+    # Bind to the PR, not the event: github.actor names whoever triggered
+    # this run, which need not be the PR author. The head repo check keeps
+    # fork PRs out even if an event on them is attributed to Dependabot.
+    if: github.event.pull_request.user.login == 'dependabot[bot]' && github.event.pull_request.head.repo.full_name == github.repository
     runs-on: ubuntu-latest
     steps:
       - name: Fetch Dependabot metadata
