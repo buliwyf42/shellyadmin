@@ -54,11 +54,13 @@ func (h *Handler) Login(c *gin.Context) {
 	pwOK := h.verifyAdminPassword(c, req.Password, adminHash)
 
 	// Account-lockout (Q20) is checked AFTER argon2 to keep the response
-	// timing flat across locked/unlocked states. The resolved username is
-	// the canonical key — using the submitted username would let an attacker
-	// probe arbitrary usernames into the lockout table. In the
-	// Single-Operator model, only the configured account can ever lock.
-	locked, until := h.service.IsAccountLocked(adminUser)
+	// timing flat across locked/unlocked states. The key is the resolved
+	// username plus the client address (loginLockKey): the submitted username
+	// would let an attacker probe arbitrary usernames into the lockout table,
+	// and a username-only key would let any peer keep the single operator
+	// locked out from everywhere.
+	lockKey := loginLockKey(adminUser, c.ClientIP())
+	locked, until := h.service.IsAccountLocked(lockKey)
 	if locked {
 		h.logReq(c, "WARN", fmt.Sprintf("login blocked: account locked until %s", until.Format(time.RFC3339)))
 		c.Header("Retry-After", fmt.Sprintf("%d", int(time.Until(until).Seconds())))
@@ -70,7 +72,7 @@ func (h *Handler) Login(c *gin.Context) {
 	}
 
 	if !unameOK || !pwOK {
-		if err := h.service.RecordLoginFailure(adminUser); err != nil {
+		if err := h.service.RecordLoginFailure(lockKey); err != nil {
 			h.logReq(c, "ERROR", fmt.Sprintf("record login failure: %v", err))
 		}
 		c.JSON(http.StatusUnauthorized, gin.H{"error": "invalid credentials"})
@@ -98,7 +100,7 @@ func (h *Handler) Login(c *gin.Context) {
 		usedBackup, vErr := h.service.VerifyTOTPForLogin(adminUser, req.TOTPCode)
 		if vErr != nil {
 			if errors.Is(vErr, services.ErrTOTPInvalidCode) {
-				if rErr := h.service.RecordLoginFailure(adminUser); rErr != nil {
+				if rErr := h.service.RecordLoginFailure(lockKey); rErr != nil {
 					h.logReq(c, "ERROR", fmt.Sprintf("record totp failure: %v", rErr))
 				}
 				h.logReq(c, "WARN", "login: invalid totp code")
@@ -115,7 +117,7 @@ func (h *Handler) Login(c *gin.Context) {
 			h.logReq(c, "WARN", "login: backup code used")
 		}
 	}
-	if err := h.service.RecordLoginSuccess(adminUser); err != nil {
+	if err := h.service.RecordLoginSuccess(lockKey); err != nil {
 		h.logReq(c, "WARN", fmt.Sprintf("record login success: %v", err))
 	}
 	session := sessions.Default(c)
@@ -198,4 +200,15 @@ func (h *Handler) verifyAdminPassword(c *gin.Context, plain, passHash string) bo
 		return false
 	}
 	return ok
+}
+
+// loginLockKey scopes the lockout counter to one account and one client
+// address, so failures from one source cannot lock the operator out of every
+// other source. The per-IP LoginRateLimit and argon2id still bound guessing
+// per source.
+// ponytail: keyed on c.ClientIP(); behind a proxy without
+// SHELLYADMIN_TRUSTED_PROXIES every client shares the proxy's key, which is
+// the old account-wide behaviour.
+func loginLockKey(username, clientIP string) string {
+	return username + "@" + clientIP
 }

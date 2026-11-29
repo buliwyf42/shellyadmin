@@ -121,6 +121,33 @@ func TestLoginLocksAccountAfterMaxFailures(t *testing.T) {
 	}
 }
 
+// testClientIP is the address httptest.NewRequest assigns (192.0.2.1:1234),
+// i.e. the source every postLogin call comes from.
+const testClientIP = "192.0.2.1"
+
+// TestLoginLockoutIsScopedToSourceAddress: failures from one client lock
+// only that client. Before, the counter was account-wide, so any peer could
+// keep the operator locked out from everywhere with one failure per window.
+func TestLoginLockoutIsScopedToSourceAddress(t *testing.T) {
+	r, _ := loginTestSetup(t)
+	for i := 0; i < services.LoginMaxFailures; i++ {
+		_ = postLogin(t, r, "nobody", "wrong")
+	}
+	if rec := postLogin(t, r, "admin", "correct-horse"); rec.Code != http.StatusLocked {
+		t.Fatalf("attacker source: status = %d, want 423", rec.Code)
+	}
+
+	body, _ := json.Marshal(map[string]string{"username": "admin", "password": "correct-horse"})
+	req := httptest.NewRequest("POST", "/api/login", bytes.NewReader(body))
+	req.Header.Set("Content-Type", "application/json")
+	req.RemoteAddr = "192.0.2.77:4321"
+	rec := httptest.NewRecorder()
+	r.ServeHTTP(rec, req)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("operator from another source: status = %d, want 200, body=%s", rec.Code, rec.Body.String())
+	}
+}
+
 // TestLoginUnlocksAfterSuccessClearsCounter verifies the counter resets
 // on a successful login so a partial-failure burst followed by a
 // successful login doesn't leave a half-charged lockout grenade for
@@ -138,7 +165,7 @@ func TestLoginUnlocksAfterSuccessClearsCounter(t *testing.T) {
 	}
 	// Counter cleared by the successful login above; IsAccountLocked must
 	// now report unlocked even though we crossed several failures earlier.
-	locked, _ := h.service.IsAccountLocked("admin")
+	locked, _ := h.service.IsAccountLocked(loginLockKey("admin", testClientIP))
 	if locked {
 		t.Fatalf("expected unlocked after successful login")
 	}
