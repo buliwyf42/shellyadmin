@@ -14,6 +14,7 @@ import (
 	"strings"
 	"text/tabwriter"
 	"time"
+	"unicode"
 )
 
 // commands maps the first CLI verb to its handler. cmd/shellyctl/main.go
@@ -168,7 +169,7 @@ func cmdDevice(c *client, args []string) int {
 	w := tabwriter.NewWriter(os.Stdout, 0, 2, 2, ' ', 0)
 	for _, k := range sortedKeys(detail) {
 		if s, ok := scalarString(detail[k]); ok {
-			fmt.Fprintf(w, "%s\t%s\n", k, s)
+			fmt.Fprintf(w, "%s\t%s\n", termSafe(k), s)
 		}
 	}
 	_ = w.Flush()
@@ -201,7 +202,7 @@ func cmdLogs(c *client, args []string) int {
 	fmt.Fprintln(w, "TIMESTAMP\tLEVEL\tRISK\tREQUEST\tMESSAGE")
 	for _, l := range logs {
 		fmt.Fprintf(w, "%s\t%s\t%s\t%s\t%s\n",
-			dash(l.TS), dash(l.Level), dash(l.RiskLevel), dash(l.RequestID), l.Message)
+			dash(l.TS), dash(l.Level), dash(l.RiskLevel), dash(l.RequestID), termSafe(l.Message))
 	}
 	_ = w.Flush()
 	return 0
@@ -234,7 +235,7 @@ func cmdFirmware(c *client, args []string) int {
 	for _, r := range status.Results {
 		fmt.Fprintf(w, "%s\t%s\t%s\t%s\t%s\t%s\t%s\n",
 			dash(r.MAC), dash(r.CurrentVer), dash(r.StableVer), dash(r.BetaVer),
-			updateFlag(r.StableUpdate, r.BetaUpdate), dash(r.Status), r.Note)
+			updateFlag(r.StableUpdate, r.BetaUpdate), dash(r.Status), termSafe(r.Note))
 	}
 	_ = w.Flush()
 	return 0
@@ -327,7 +328,7 @@ func scalarString(v any) (string, bool) {
 	case nil:
 		return "", false
 	case string:
-		return t, true
+		return termSafe(t), true
 	case bool:
 		return fmt.Sprintf("%t", t), true
 	case float64:
@@ -344,7 +345,35 @@ func dash(s string) string {
 	if s == "" {
 		return "—"
 	}
-	return s
+	return termSafe(s)
+}
+
+// termSafe escapes control characters (C0 including tab and newline, DEL,
+// C1) as \xNN. Device names, models, firmware strings and RPC error text
+// come from the devices themselves; written raw, ESC/OSC sequences would
+// reach the operator's terminal (rewrite rows, set the title, OSC 52
+// clipboard) and a newline or tab would forge table rows. JSON output
+// (--json) is re-encoded by encoding/json and needs no escaping.
+func termSafe(s string) string {
+	clean := true
+	for _, r := range s {
+		if unicode.IsControl(r) {
+			clean = false
+			break
+		}
+	}
+	if clean {
+		return s
+	}
+	var b strings.Builder
+	for _, r := range s {
+		if unicode.IsControl(r) {
+			fmt.Fprintf(&b, "\\x%02x", r)
+			continue
+		}
+		b.WriteRune(r)
+	}
+	return b.String()
 }
 
 func yesno(b bool) string {
