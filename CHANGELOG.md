@@ -97,6 +97,14 @@ All notable changes to this project will be documented in this file.
   The single `confirm` flag stays as decided in ADR-0011 (see the addendum
   there for why a preview token would not help).
 
+- **Backup import stored the MCP token unencrypted and left the listener
+  running.** Restored settings were written straight to the database instead
+  of through the settings service: a plaintext `mcp_token` in the bundle stayed
+  unsealed at rest (and `rotate-key` skipped it), and a restore that disabled
+  MCP or changed its token left the running listener on the old state until
+  a restart. Import now uses the same save path as the settings page. It also
+  accepts the sealed token an export writes, so a backup round-trips.
+
 ## [1.3.0] - 2026-11-16 — config backup status
 
 ### Added
