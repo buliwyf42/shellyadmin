@@ -56,6 +56,14 @@ All notable changes to this project will be documented in this file.
   identity, so a host that deliberately reports the right MAC is still
   indistinguishable from the device.
 
+- **`shellyctl reset-auth` left the old login's access in place.** It only
+  deleted the operator row, so every pre-reset session cookie and personal
+  access token kept full API access, even while the instance sat in setup
+  mode, and a re-setup under the same username still demanded the old TOTP
+  factor. It now also deletes all sessions, access tokens, the TOTP
+  enrollment and the lockout counters in the same transaction, and prints
+  how many of each it removed.
+
 ## [1.3.0] - 2026-11-16 — config backup status
 
 ### Added
