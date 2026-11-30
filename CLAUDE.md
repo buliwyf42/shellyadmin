@@ -230,8 +230,17 @@ ran the go-sdk Streamable-HTTP handler in session mode, which keeps `Mcp-Session
 answers an id from the previous process with `404 session not found`. The desktop client does not
 recover from that (`Upstream handshake changed; restart the MCP client`) and stays dead until the app
 restarts, even while the connector list shows it as `connected`. The listener is now stateless, so
-an already-connected client keeps working across a recreate. Measure it after the next deploy rather
-than assuming it: a `tools/list` with an invented `Mcp-Session-Id` must not return 404.
+an already-connected client keeps working across a restart.
+
+**Measured on the v1.5.1 deploy (2026-11-30):** `tools/list` and `tools/call` with an invented
+`Mcp-Session-Id` against the live port → `200`, no session id issued. Then, with the desktop client
+connected to v1.5.1, a container restart on the same image (new process, new PID): the already-connected
+connector answered `list_devices` straight away, no app restart. 🩸 A connector that connected
+**before** the fix stays dead regardless — its session predates the stateless server, so the first
+deploy of v1.5.1 itself still needed one app restart. **Not yet measured:** whether a deploy that
+changes the server version (`serverInfo.version` in `initialize`) breaks the client anyway; the
+client's error text says "handshake changed". The next release answers it — call through the
+connector after the recreate before restarting the app.
 
 **Release path itself** is `docs/DEVELOPMENT.md`; the one addition from this cut: with the auto-mode
 guard active, a direct release push to `main` is refused as a CI bypass. Routing the release commit
