@@ -6,13 +6,13 @@
 
   export let state: BleState;
 
-  $: expanded = state.rpcEnabledField || state.observerEnabledField;
+  $: expanded = state.rpcEnabledField;
 </script>
 
 <SectionCard tag="ble" title="Bluetooth (Gen 2+)" bind:open={state.open} forceOpen={expanded}>
   <p class="sa-form-hint">
-    Shelly firmware 2.0.0-beta1 removed the global BLE enable flag — Bluetooth now auto-activates
-    whenever scanning is enabled. Use the toggles below to control the RPC and observer sub-systems.
+    Shelly firmware 2.0.0 removed the global BLE enable flag — Bluetooth now auto-activates whenever
+    scanning is enabled. Observer mode is gone since 1.5.0; only RPC over BLE remains configurable.
   </p>
   <div class="sa-form-grid">
     <div data-span="6">
@@ -21,15 +21,6 @@
           bind:checked={state.rpcEnabled}
           disabled={!state.rpcEnabledField}
           label={state.rpcEnabled ? 'On' : 'Off'}
-        />
-      </FieldRow>
-    </div>
-    <div data-span="6">
-      <FieldRow label="Observer Mode" bind:enabled={state.observerEnabledField}>
-        <Toggle
-          bind:checked={state.observerEnabled}
-          disabled={!state.observerEnabledField}
-          label={state.observerEnabled ? 'On' : 'Off'}
         />
       </FieldRow>
     </div>

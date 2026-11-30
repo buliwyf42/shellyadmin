@@ -46,6 +46,12 @@ var knownTemplateSections = map[string]struct{}{
 	"knx":      {},
 	"bthome":   {},
 	"plugs_ui": {},
+	// per-model UI components named in the device API docs
+	"plugpm_ui":     {},
+	"pluguk_ui":     {},
+	"powerstrip_ui": {},
+	"ht_ui":         {},
+	"wd_ui":         {},
 	// legacy, tolerated
 	"ota": {},
 }

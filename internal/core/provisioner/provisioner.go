@@ -184,12 +184,30 @@ func applySection(ctx context.Context, client *shellyclient.Client, ip string, g
 	case "cover":
 		// Explicit cover handler enables compliance/normalization hooks; the
 		// underlying RPC is the same Cover.SetConfig the catch-all would route to.
+		// Cover.SetConfig wants id next to config, not inside it: the device
+		// answers -103 "Missing required argument 'id'" otherwise. The form
+		// writes id into the section; a template without one targets cover:0.
 		config, warning := normalizeCoverPayload(payload)
-		return applyConfigWithWarning(ctx, client, ip, "Cover.SetConfig", config, section, warning)
+		id, config := splitComponentID(config)
+		if id == nil {
+			id = 0
+		}
+		if len(config) == 0 {
+			return SectionResult{Section: section, Status: "skipped", Detail: "no supported fields to apply"}
+		}
+		result := rpcSection(ctx, client, ip, "Cover.SetConfig", map[string]interface{}{"id": id, "config": config}, section)
+		if result.Status == "ok" && warning != "" {
+			result.Detail += "; " + warning
+		}
+		return result
 	case "lnm":
-		// FW 2.0.0-beta1 Local Network Messaging. Method name is LNM.SetConfig
-		// (all-caps), which the catch-all's title-case mapping wouldn't produce.
-		return rpcConfigSection(ctx, client, ip, "LNM.SetConfig", payload, section)
+		// LNM is a dynamic component (ids 200..299, created by LNM.Create):
+		// LNM.SetConfig needs the instance id, so the template must name one.
+		id, config := splitComponentID(payload)
+		if id == nil {
+			return SectionResult{Section: section, Status: "failed", Detail: "lnm section needs an id (the LNM instance, 200..299)"}
+		}
+		return rpcSection(ctx, client, ip, "LNM.SetConfig", map[string]interface{}{"id": id, "config": config}, section)
 	case "auto_update":
 		// Synthesizes a Schedule.* job rather than calling a SetConfig method —
 		// see internal/core/firmware/autoupdate.go for why.
@@ -496,6 +514,11 @@ func normalizeBLEPayload(payload map[string]interface{}) (map[string]interface{}
 			warning = "ble.enable stripped — flag removed in firmware 2.0.0-beta1"
 			continue
 		}
+		// observer was obsoleted in 1.5.0; BLE.GetConfig on 2.2.x returns only rpc.
+		if strings.EqualFold(key, "observer") {
+			warning = "ble.observer stripped — obsoleted in firmware 1.5.0"
+			continue
+		}
 		out[key] = val
 	}
 	return out, warning
@@ -514,6 +537,22 @@ func normalizeCoverPayload(payload map[string]interface{}) (map[string]interface
 		out[key] = val
 	}
 	return out, ""
+}
+
+// splitComponentID lifts a top-level "id" out of a section payload. Shelly's
+// per-instance SetConfig methods take {id, config}; templates carry the id
+// inside the section for convenience.
+func splitComponentID(payload map[string]interface{}) (interface{}, map[string]interface{}) {
+	rest := make(map[string]interface{}, len(payload))
+	var id interface{}
+	for k, v := range payload {
+		if k == "id" {
+			id = v
+			continue
+		}
+		rest[k] = v
+	}
+	return id, rest
 }
 
 func copyKnownKeys(dst, src map[string]interface{}, keys ...string) {

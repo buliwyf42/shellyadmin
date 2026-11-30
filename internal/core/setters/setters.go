@@ -8,6 +8,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"strings"
 	"time"
 
 	"shellyadmin/internal/core/shellyclient"
@@ -112,26 +113,6 @@ func (s *Setter) SetBLEEnabled(ctx context.Context, ip string, enabled bool) boo
 	return s.call(ctx, ip, "BLE.SetConfig", map[string]any{"enable": enabled})
 }
 
-// SetWiFiHostname configures the per-device hostname (FW 2.0.0-beta1).
-// Older firmwares may return method-not-found, in which case this returns false.
-func (s *Setter) SetWiFiHostname(ctx context.Context, ip, hostname string) bool {
-	return s.call(ctx, ip, "Wifi.SetConfig", map[string]any{"sta": map[string]any{"hostname": hostname}})
-}
-
-// SetCoverTilt sets a slatted-cover tilt position (0–100 percent), used by the
-// venetian-blinds support added in FW 2.0.0-beta1. Devices without slat
-// support return method-not-found and the call returns false.
-func (s *Setter) SetCoverTilt(ctx context.Context, ip string, id int, percent int) bool {
-	if percent < 0 {
-		percent = 0
-	}
-	if percent > 100 {
-		percent = 100
-	}
-	_, err := s.c.RPC(ctx, ip, "Cover.GoToTilt", map[string]any{"id": id, "pos": percent})
-	return err == nil
-}
-
 func (s *Setter) Reboot(ctx context.Context, ip string) bool {
 	_, err := s.c.RPC(ctx, ip, "Shelly.Reboot", nil)
 	return err == nil
@@ -179,6 +160,15 @@ func (s *Setter) LightToggle(ctx context.Context, ip string, id int) (bool, stri
 	return true, fmt.Sprintf("light %d toggled", id)
 }
 
+// ColorToggle toggles an RGB / RGBW / CCT / RGBCCT component. All four expose
+// <TYPE>.Toggle{id} per the API docs; the method name is the upper-cased type.
+func (s *Setter) ColorToggle(ctx context.Context, ip, component string, id int) (bool, string) {
+	if _, err := s.c.RPC(ctx, ip, strings.ToUpper(component)+".Toggle", map[string]any{"id": id}); err != nil {
+		return false, err.Error()
+	}
+	return true, fmt.Sprintf("%s %d toggled", component, id)
+}
+
 // OTARevert rolls the device back to the previously-installed firmware.
 // High-risk: the firmware may have been replaced for a reason. Surfaced
 // behind the typed-name confirm modal in the action-discovery UI.
@@ -223,18 +213,18 @@ func (s *Setter) EthGetStatus(ctx context.Context, ip string) (map[string]any, e
 	return s.c.RPC(ctx, ip, "Eth.GetStatus", nil)
 }
 
-// BLEPair triggers BLE pairing mode (FW 2.0.0-beta1). Devices on older firmware
+// BLEPair starts BLE pairing mode via BLE.StartPairing (FW 2.0.0; there is no BLE.Pair). Devices on older firmware
 // return method-not-found and the action surfaces "not supported on this firmware".
 // Returns (ok, supported, error-message). supported=false means the device's
 // firmware doesn't expose the RPC (404 / -32601); the UI should treat that as
 // a soft no-op rather than a failure.
 func (s *Setter) BLEPair(ctx context.Context, ip string) (ok bool, supported bool, message string) {
-	_, err := s.c.RPC(ctx, ip, "BLE.Pair", nil)
+	_, err := s.c.RPC(ctx, ip, "BLE.StartPairing", nil)
 	if err == nil {
 		return true, true, "pairing started"
 	}
 	if shellyclient.IsMethodNotFound(err) {
-		return false, false, "BLE.Pair not supported on this firmware"
+		return false, false, "BLE.StartPairing not supported on this firmware"
 	}
 	if errors.Is(err, shellyclient.ErrAuthRequired) {
 		return false, true, "authentication required"

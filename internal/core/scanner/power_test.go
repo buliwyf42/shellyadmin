@@ -74,3 +74,21 @@ func TestExtractPowerReadings_PM1(t *testing.T) {
 		t.Errorf("VoltageV = %v, want 240", floatVal(dev.VoltageV))
 	}
 }
+
+// Metered dimmers and covers report power on their own component, not on a
+// switch: — DimmerG3 (light:0) and 2PM in cover profile (cover:0) were
+// invisible to the power columns before.
+func TestExtractPowerReadings_LightAndCover(t *testing.T) {
+	status := map[string]any{
+		"light:0": map[string]any{"apower": 40.0, "voltage": 231.0, "current": 0.2},
+		"cover:0": map[string]any{"apower": 60.0, "voltage": 229.0, "current": 0.3},
+	}
+	dev := &models.Device{}
+	extractPowerReadings(status, dev)
+	if dev.PowerW == nil || *dev.PowerW != 100.0 {
+		t.Errorf("PowerW = %v, want 100", floatVal(dev.PowerW))
+	}
+	if dev.VoltageV == nil || *dev.VoltageV != 231.0 {
+		t.Errorf("VoltageV = %v, want 231", floatVal(dev.VoltageV))
+	}
+}

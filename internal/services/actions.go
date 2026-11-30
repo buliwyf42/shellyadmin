@@ -167,7 +167,7 @@ var actionCatalog = []actionDef{
 		description:     "Put the device into BLE pairing mode (FW 2.0+).",
 		risk:            "low",
 		requiresOnline:  true,
-		requiredMethods: []string{"BLE.Pair"},
+		requiredMethods: []string{"BLE.StartPairing"},
 		apply: func(ctx context.Context, s *AppService, d models.Device, _ DeviceActionRequest) (DeviceActionResult, error) {
 			ok, supported, message := setters.New(s.setterOptions(d, 5*time.Second)).BLEPair(ctx, d.IP)
 			if !supported {
@@ -352,6 +352,31 @@ var actionCatalog = []actionDef{
 	},
 }
 
+// Colour-light components (Plus RGBW PM in rgb/rgbw profile, Pro RGBWW PM,
+// Duo Bulb, RGBCCT Bulb) have no light:N, so light_toggle never reached them.
+func init() {
+	for _, c := range []string{"rgb", "rgbw", "cct", "rgbcct"} {
+		actionCatalog = append(actionCatalog, actionDef{
+			id:              c + "_toggle",
+			label:           "Toggle",
+			description:     "Toggle the light on/off.",
+			risk:            "low",
+			requiresOnline:  true,
+			requiredMethods: []string{strings.ToUpper(c) + ".Toggle"},
+			component:       c,
+			apply: func(ctx context.Context, s *AppService, d models.Device, req DeviceActionRequest) (DeviceActionResult, error) {
+				action := fmt.Sprintf("%s_toggle:%d", c, req.Instance)
+				ok, message := setters.New(s.setterOptions(d, 5*time.Second)).ColorToggle(ctx, d.IP, c, req.Instance)
+				if !ok {
+					return DeviceActionResult{Action: action, Status: "failed", Detail: message}, nil
+				}
+				s.LogCtx(ctx, "INFO", fmt.Sprintf("device action %s target=%s", action, d.MAC))
+				return DeviceActionResult{Action: action, Status: "ok", Detail: message}, nil
+			},
+		})
+	}
+}
+
 // describeAvailableActions builds the per-device DeviceAction list from the
 // catalog. Actions whose required methods aren't in the device's
 // SupportedMethods cache are omitted (or, when the cache is empty, kept as
@@ -396,7 +421,11 @@ func describeAvailableActions(device models.Device) []DeviceAction {
 		// Component-bound action: fan out per instance.
 		instances := componentInstances(device, def.component)
 		for _, inst := range instances {
-			label := fmt.Sprintf("%s %d — %s", strings.Title(def.component), inst, def.label) //nolint:staticcheck // Title is fine here
+			name := strings.Title(def.component) //nolint:staticcheck // Title is fine here
+			if strings.HasPrefix(def.component, "rgb") || def.component == "cct" {
+				name = strings.ToUpper(def.component) // RGBW 0, not Rgbw 0
+			}
+			label := fmt.Sprintf("%s %d — %s", name, inst, def.label)
 			out = append(out, DeviceAction{
 				ID:             fmt.Sprintf("%s:%d", def.id, inst),
 				Label:          label,

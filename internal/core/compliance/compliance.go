@@ -79,9 +79,7 @@ func Evaluate(dev models.Device, rules models.ComplianceRules) (bool, []string) 
 	compareBool(rules.WSConnected, dev.WSConnected, "ws_connected")
 	compareString(rules.WSServer, dev.WSServer, "ws_server")
 	compareWSTLSSettings(&issues, config, rules)
-	compareBoolPtr(rules.BLEGWEnabled, dev.BLEGWEnabled, "ble_gw_enabled")
 	compareConfigBool(rules.BLERPCEnabled, "ble.rpc.enable", "ble_rpc_enable")
-	compareConfigBool(rules.BLEObserver, "ble.observer.enable", "ble_observer_enable")
 	compareString(rules.TZ, dev.TZ, "tz")
 	compareString(rules.SNTPServer, dev.SNTPServer, "sntp_server")
 	compareFloat(rules.Lat, dev.Lat, "lat")
@@ -104,7 +102,6 @@ func Evaluate(dev models.Device, rules models.ComplianceRules) (bool, []string) 
 	// mixed fleets (1.x + 2.0) don't get false-positive failures.
 	compareBoolPtr(rules.EnhancedSecurity, dev.EnhancedSecurity, "enhanced_security")
 	compareBoolPtr(rules.TLSCertValid, dev.TLSCertValid, "tls_cert_valid")
-	compareString(rules.WiFiHostname, dev.WiFiHostname, "wifi_hostname")
 	if want := strings.TrimSpace(rules.AutoUpdateStage); want != "" {
 		got := strings.TrimSpace(dev.FWAutoUpdate)
 		// Empty got = "never read" — skip until a check has populated it.

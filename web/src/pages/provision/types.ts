@@ -68,12 +68,11 @@ export type WsState = {
 
 // BleState no longer carries the global enable flag — Shelly firmware 2.0.0-beta1
 // removed `ble.enable` and BLE auto-activates with scanning. We still hydrate
-// older templates by silently dropping the field; see hydrateBle in state.ts.
+// older templates by silently dropping the field (and the obsolete `observer`);
+// see hydrateBle in state.ts.
 export type BleState = {
   rpcEnabledField: boolean;
   rpcEnabled: boolean;
-  observerEnabledField: boolean;
-  observerEnabled: boolean;
   open: boolean;
 };
 

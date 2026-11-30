@@ -285,6 +285,10 @@ func probeGen2(ctx context.Context, client *shellyclient.Client, ip string, dev 
 			dev.Name = firstString(device["name"], dev.Name)
 			dev.EcoMode = anyBoolPtr(device["eco_mode"])
 			dev.Discoverable = anyBoolPtr(device["discoverable"])
+			// enhanced_security lives under sys.device (measured on 12 models, fw 2.2.x).
+			if v, ok := device["enhanced_security"]; ok {
+				dev.EnhancedSecurity = anyBoolPtr(v)
+			}
 		}
 		if location, ok := sys["location"].(map[string]any); ok {
 			dev.TZ = firstString(location["tz"], dev.TZ)
@@ -294,8 +298,9 @@ func probeGen2(ctx context.Context, client *shellyclient.Client, ip string, dev 
 		if sntp, ok := sys["sntp"].(map[string]any); ok {
 			dev.SNTPServer = firstString(sntp["server"], "")
 		}
-		// FW 2.0.0-beta1: enhanced_security flag flips client-side TLS expectations.
-		if v, ok := sys["enhanced_security"]; ok {
+		// The 2.0.0 betas were read as putting it at sys level; kept as a
+		// fallback only, sys.device above wins.
+		if v, ok := sys["enhanced_security"]; ok && dev.EnhancedSecurity == nil {
 			dev.EnhancedSecurity = anyBoolPtr(v)
 		}
 	}
@@ -442,6 +447,13 @@ func isPowerComponent(key string) bool {
 	case strings.HasPrefix(key, "em1:"):
 		return true
 	case strings.HasPrefix(key, "pm1:"):
+		return true
+	// Metered dimmers and covers report apower/voltage/current on their own
+	// component (measured: light:0 on DimmerG3, cover:0 on S2PMG3Shutter/S2PMG4);
+	// the colour components carry the same fields on PM variants per the API docs.
+	case strings.HasPrefix(key, "light:"), strings.HasPrefix(key, "cover:"),
+		strings.HasPrefix(key, "rgb:"), strings.HasPrefix(key, "rgbw:"),
+		strings.HasPrefix(key, "cct:"), strings.HasPrefix(key, "rgbcct:"):
 		return true
 	}
 	return false

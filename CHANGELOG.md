@@ -4,6 +4,55 @@ All notable changes to this project will be documented in this file.
 
 ## [Unreleased]
 
+Checked against the Shelly API docs (Gen2/3/4 device pages, changelog up to
+firmware 2.2.1) and against `Shelly.ListMethods` / `GetConfig` / `GetStatus`
+on the 12 models in a live fleet (fw 2.2.0/2.2.1).
+
+### Fixed
+
+- **`enhanced_security` was read from the wrong place.** The scanner looked
+  for `sys.enhanced_security`; firmware reports it as
+  `sys.device.enhanced_security`. The Devices column stayed empty and the
+  compliance rule never fired.
+- **The `cover` template section failed on every cover device.** The id was
+  sent inside `config`; `Cover.SetConfig` wants it next to `config` and
+  answered `-103 Missing required argument 'id'`. A template without an id
+  targets `cover:0`. The `lnm` section had the same bug and now requires an
+  id (LNM instances are 200..299).
+- **"BLE Pair" never appeared.** It called `BLE.Pair`, which no firmware
+  has; it now calls `BLE.StartPairing`.
+- **Power readings missed metered dimmers and covers.** `light:N` and
+  `cover:N` (and the colour components on PM variants) carry `apower` /
+  `voltage` / `current` like `switch:N` does.
+
+### Added
+
+- Toggle actions for RGB, RGBW, CCT and RGBCCT components (Plus RGBW PM in
+  rgb/rgbw profile, Pro RGBWW PM, Duo Bulb Gen3, RGBCCT Bulb Gen3), gated on
+  `<TYPE>.Toggle` in `Shelly.ListMethods` like the other actions.
+- Template sections `plugpm_ui`, `pluguk_ui`, `powerstrip_ui`, `ht_ui` and
+  `wd_ui` (per-model UI components named in the device docs).
+- 13 model names from aioshelly: Shelly Camera, Shelly X, 2 Gen4, EM Gen4,
+  Dimmer Gen4 US, Dimmer 0/1-10V PM Gen4, Wall Display X1i, Pro 1CB–4CB and
+  two further Pro 1 / Pro 2PM SKUs.
+
+### Deprecated
+
+- Compliance rules `ble_gw_enabled`, `ble_observer_enable`, `wifi_hostname`
+  and `ble_paired` are no longer evaluated and are gone from the rules form.
+  Firmware has no `ble.gateway`, dropped `ble.observer` in 1.5.0 and reports
+  no Wi-Fi hostname; `ble_paired` was never evaluated. `ble_observer_enable`
+  and `wifi_hostname` flagged every device as non-compliant once set. The
+  fields stay in the API for compatibility; saving the form clears them.
+- The provisioning form no longer offers BLE observer mode; `ble.observer`
+  in a stored template is stripped with a warning, like `ble.enable`.
+
+### Removed
+
+- Dead setters `SetCoverTilt` (called a non-existent `Cover.GoToTilt`; slat
+  position is `Cover.GoToPosition{slat_pos}`) and `SetWiFiHostname`. Neither
+  had a caller.
+
 ## [1.4.0] - 2026-11-29 — security audit fixes
 
 Fixes from the security audit of 2026-11-17: 21 findings, all checked

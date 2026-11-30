@@ -405,3 +405,60 @@ func TestProvisionDevice_SurfacesRestartRequired(t *testing.T) {
 		t.Fatal("expected RestartRequired=true, got false")
 	}
 }
+
+// Cover.SetConfig and LNM.SetConfig take {id, config}. A device rejects an id
+// nested inside config with -103 "Missing required argument 'id'" (measured
+// on S2PMG4, fw 2.2.1), which made the cover section fail on every cover device.
+func TestProvisionDevice_PerInstanceSectionsSendIDBesideConfig(t *testing.T) {
+	var calls []map[string]any
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch r.URL.Path {
+		case "/shelly":
+			_ = json.NewEncoder(w).Encode(map[string]any{"model": "S4SW-002P16EU", "gen": 4, "id": "abcd1234"})
+		case "/rpc":
+			var body map[string]any
+			_ = json.NewDecoder(r.Body).Decode(&body)
+			calls = append(calls, body)
+			_ = json.NewEncoder(w).Encode(map[string]any{"result": map[string]any{}})
+		default:
+			http.NotFound(w, r)
+		}
+	}))
+	defer server.Close()
+
+	template := map[string]interface{}{
+		"cover": map[string]interface{}{"id": float64(1), "maxtime_open": float64(30)},
+		"lnm":   map[string]interface{}{"id": float64(200), "rpc_enable": true},
+	}
+	_, results := ProvisionDevice(context.Background(), server.Listener.Addr().String(), template, time.Second)
+	for _, r := range results {
+		if r.Status != "ok" {
+			t.Fatalf("section %s = %s (%s), want ok", r.Section, r.Status, r.Detail)
+		}
+	}
+	want := map[string]float64{"Cover.SetConfig": 1, "LNM.SetConfig": 200}
+	for _, call := range calls {
+		wantID, ok := want[call["method"].(string)]
+		if !ok {
+			continue
+		}
+		delete(want, call["method"].(string))
+		params := call["params"].(map[string]any)
+		if params["id"] != wantID {
+			t.Errorf("%s params.id = %v, want %v", call["method"], params["id"], wantID)
+		}
+		if _, nested := params["config"].(map[string]any)["id"]; nested {
+			t.Errorf("%s still carries id inside config: %v", call["method"], params["config"])
+		}
+	}
+	if len(want) != 0 {
+		t.Fatalf("missing calls: %v", want)
+	}
+}
+
+func TestProvisionDevice_LNMWithoutIDFails(t *testing.T) {
+	r := applySection(context.Background(), nil, "", 2, "x", "lnm", map[string]interface{}{"rpc_enable": true})
+	if r.Status != "failed" {
+		t.Fatalf("status = %s, want failed without id", r.Status)
+	}
+}

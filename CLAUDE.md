@@ -1032,7 +1032,7 @@ Firmware 2.0.0-beta3 added an `alt` object: alternative firmware **variants** fo
 
 **Source is `Shelly.GetStatus` → `sys.alt`**, not `Shelly.CheckForUpdate` — a deliberate choice, not the only option: as of firmware **2.0.0 stable** (2026-07-13) the `alt` object *is* also carried in `Shelly.CheckForUpdate` (during the betas it lived only in sys status, so the earlier note that "CheckForUpdate stayed stable+beta only" is now outdated). We keep reading `sys.alt` because it's free — the scanner already fetches `Shelly.GetStatus` into `Device.RawStatus`, so **no extra RPC and no new DB column** — `sysAltVariants()` in `internal/services/actions.go` derives `Device.FWAlt []models.AltFirmwareVariant` from the cached RawStatus at `GetDevices()` time, exactly like `SwitchCount`. Surfaced in `/api/devices` (DeviceListView) + MCP `get_device`/`list_devices`, and as an `alt: <id>` badge in the Model cell of the Firmware page.
 
-**Read-only, by design.** `Shelly.Update` accepts only `stage` (stable|beta) or `url` — there is **no `stage:"alt"`** and the alt object carries **no `url`**. So a variant/protocol switch (e.g. flashing a plug to Zigbee firmware) is NOT wired and can't be, with the currently documented API. ShellyAdmin only *shows* which devices could switch (useful for the ZHA fleet); the actual switch is done via the device's own web UI. If Shelly later documents an install path, wiring lives at the `TriggerUpdate*` seam in `internal/core/firmware/firmware.go`.
+**Read-only, by design.** `Shelly.Update` accepts only `stage` (stable|beta) or `url` — there is **no `stage:"alt"`** and the alt object carries **no `url`**. **Update 2026-11-29:** `Shelly.ListMethods` on fw 2.2.x lists an undocumented `Shelly.InstallAlt` on exactly the five fleet models that report `sys.alt` (Mini1PMG4, PowerStrip, PresenceG4, Pro3EM, S2PMG4). Not in the API docs, so not wired — but "can't be" is no longer true. So a variant/protocol switch (e.g. flashing a plug to Zigbee firmware) is NOT wired and can't be, with the currently documented API. ShellyAdmin only *shows* which devices could switch (useful for the ZHA fleet); the actual switch is done via the device's own web UI. If Shelly later documents an install path, wiring lives at the `TriggerUpdate*` seam in `internal/core/firmware/firmware.go`.
 
 `sys.provisioning` (secure-provisioning state, same firmware) rides the same RawStatus read: `sysProvisioning()` → `Device.Provisioning map[string]any`, surfaced in `get_device`. Absent fleet-wide until a device is enrolled in secure provisioning.
 
@@ -1052,9 +1052,28 @@ Historical context: the `ota` provisioner section and an `ota_auto_update` compl
 
 ### Model SKU → marketing name lookup (frontend-only)
 
-The Model column on the Firmware and Devices pages only ever had the raw SKU (e.g. `SNSW-001X16EU`) or Shelly's own `app` code (e.g. `Plus1PM`) to show — neither is the human name a user recognizes. `modelName(sku)` in `web/src/lib/shellyModels.ts` resolves a SKU to its marketing name (e.g. `"Shelly Plus 1"`) from the same [aioshelly](https://github.com/home-assistant-libs/aioshelly) `const.py` `MODEL_NAMES` table used for the feature-frozen allowlist above (144 entries, checked 2026-07-22). One aioshelly SKU constant (`MODEL_WALL_DISPLAY_X2I`) ships with a leading-space typo in the upstream source — stripped when building the table here.
+The Model column on the Firmware and Devices pages only ever had the raw SKU (e.g. `SNSW-001X16EU`) or Shelly's own `app` code (e.g. `Plus1PM`) to show — neither is the human name a user recognizes. `modelName(sku)` in `web/src/lib/shellyModels.ts` resolves a SKU to its marketing name (e.g. `"Shelly Plus 1"`) from the same [aioshelly](https://github.com/home-assistant-libs/aioshelly) `const.py` `MODEL_NAMES` table used for the feature-frozen allowlist above (157 entries, checked 2026-07-22, extended 2026-11-29 with 13 Gen2+ SKUs aioshelly had added). One aioshelly SKU constant (`MODEL_WALL_DISPLAY_X2I`) ships with a leading-space typo in the upstream source — stripped when building the table here.
 
 Deliberately **frontend-only**: this is pure display formatting, not business logic, so there's no Go lookup, no `Device` field, no migration — `modelName()` is called directly in `Firmware.svelte`, `devices/DeviceTable.svelte`, and `DeviceDetail.svelte` at render time (tooltip text + the model-column fallback display when `app` is empty). Contrast with `IsFeatureFrozen` above, which had to live server-side because it feeds a compliance rule.
+
+### 🩸 Code written from beta release notes was never checked against `Shelly.ListMethods` (2026-11-29)
+
+Several "FW 2.0.0-beta1" additions called RPCs or read paths that no firmware has: `BLE.Pair` (real:
+`BLE.StartPairing`), `Cover.GoToTilt` (real: `Cover.GoToPosition{slat_pos}`), `sys.enhanced_security`
+(real: `sys.device.enhanced_security`), `wifi.sta.hostname`, `ble.observer` (obsoleted in 1.5.0). The
+action gate hid the missing methods silently, and the compliance rules either never fired or flagged
+every device. Also found the same day: `Cover.SetConfig` / `LNM.SetConfig` need `id` **beside**
+`config` (the device answers `-103 Missing required argument 'id'`), which broke the `cover` template
+section on every cover device.
+
+**Check a new RPC or field against a real device before shipping it**, and when nobody owns that
+model, against the component page of the API docs — never from a changelog line. The cheap fleet-wide
+check: one `Shelly.ListMethods` + `Shelly.GetConfig` + `Shelly.GetStatus` per model (unauthenticated on
+this fleet), then diff against every `"X.Y"` method literal and config path in `internal/`. Read-only
+probes such as `<Comp>.GetConfig` without `id` answer the argument-shape question without writing.
+
+Battery devices (Plus H&T, Plus Smoke, H&T Gen3, Flood/Flood S Gen4) still have **no** handling at
+all — no sleep state, so they would read as offline. That needs a design decision, not a patch.
 
 ### mqtt.ssl_ca valid values
 
