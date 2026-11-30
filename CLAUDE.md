@@ -589,8 +589,14 @@ individually, 47 of 47 `ok`, no empty snapshot. No device failed in that run, so
 is so far proven only by the tests. It is proven in production once a row shows `last_refresh_ok 0`:
 `SELECT name, last_refresh_error, consecutive_misses, online FROM devices WHERE last_refresh_ok=0`.
 
-**Still open:** the scan path. `ProbeError` is `json:"-"` and does not survive the pending list, so a
-`confirm_scan` can still store an incomplete probe as a good row.
+**Scan path fixed too (2026-11-30).** The scan job keeps its pending list as JSON, and `ProbeError`,
+`RawConfig` and `RawStatus` were all `json:"-"`. So `confirm_scan` stored an incomplete probe as a good
+row, and it blanked the raw config/status of **every** confirmed device until the next refresh.
+`ProbeError` is now serialized (`probe_error`; API responses use `DeviceListView`, which does not carry
+it), `UpsertDevices` keeps the stored row for an incomplete probe while taking the new IP, and carries
+the stored raw data when the scan brings none. Guarded by
+`TestConfirmScanKeepsRowOnIncompleteProbeAndRawData`. 🩸 A field tagged `json:"-"` is not only hidden
+from the API — it is dropped from every JSON round-trip, including internal ones like a job result.
 
 ### 🩸 Three ways the rescan repairs nothing (or breaks something else) — all look like success (2026-09-05)
 
