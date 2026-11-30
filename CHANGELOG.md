@@ -4,6 +4,8 @@ All notable changes to this project will be documented in this file.
 
 ## [Unreleased]
 
+## [1.5.3] - 2026-11-30 — scan confirm keeps device data
+
 ### Fixed
 
 - **Confirming a scan no longer stores an incomplete probe as a good row, and
