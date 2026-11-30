@@ -4,6 +4,8 @@ All notable changes to this project will be documented in this file.
 
 ## [Unreleased]
 
+## [1.5.0] - 2026-11-30 — device API alignment
+
 Checked against the Shelly API docs (Gen2/3/4 device pages, changelog up to
 firmware 2.2.1) and against `Shelly.ListMethods` / `GetConfig` / `GetStatus`
 on the 12 models in a live fleet (fw 2.2.0/2.2.1).

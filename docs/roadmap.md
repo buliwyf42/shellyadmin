@@ -38,8 +38,11 @@ threat model and deployment expectations see [SECURITY.md](./SECURITY.md).
 > Per-release detail lives in [CHANGELOG.md](../CHANGELOG.md). Highlights
 > below; older entries kept for narrative continuity.
 
-### 2026-11 (v1.3.0 → v1.4.0)
+### 2026-11 (v1.3.0 → v1.5.0)
 
+- **v1.5.0** (2026-11-30) — device API calls checked against the Shelly
+  docs and fw 2.2.x: cover/lnm templates, BLE pairing, `enhanced_security`,
+  colour-light toggles; obsolete compliance rules deprecated.
 - **v1.4.0** (2026-11-29) — fixes for all 21 findings of the 2026-11-17
   security audit; PAT scopes tightened (see CHANGELOG).
 - **v1.3.0** (2026-11-16) — device config backup status (read-only).
