@@ -4,6 +4,17 @@ All notable changes to this project will be documented in this file.
 
 ## [Unreleased]
 
+### Fixed
+
+- **Confirming a scan no longer stores an incomplete probe as a good row, and
+  no longer blanks the raw device data.** The scan job keeps its pending
+  devices as JSON, where the probe error and the raw config/status did not
+  survive. A device whose status read had failed was written with an empty
+  snapshot and `last_refresh_ok: true`, and every confirmed device lost its
+  raw config/status (switch count, alternative firmware, backup state) until
+  the next refresh. The confirm now keeps the stored row for an incomplete
+  probe (taking the new address) and keeps the stored raw data otherwise.
+
 ## [1.5.2] - 2026-11-30 — refresh records failures
 
 ### Fixed

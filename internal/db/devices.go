@@ -97,6 +97,22 @@ func (db *DB) UpsertDevices(scanned []models.Device) error {
 	seen := map[string]bool{}
 	for _, d := range scanned {
 		seen[d.MAC] = true
+		if old, ok := known[d.MAC]; ok && d.ProbeError != "" {
+			// The device answered at this address, but its config or status
+			// read failed: take the address, keep everything else, and record
+			// the failed call instead of storing an empty snapshot as good.
+			old.IP = d.IP
+			old.LastSeen = now()
+			old.LastRefreshAttempt = old.LastSeen
+			old.LastRefreshOK = false
+			old.LastRefreshError = d.ProbeError
+			old.ConsecutiveMisses = 0
+			old.Online = true
+			if err := upsertDeviceRow(tx, old); err != nil {
+				return err
+			}
+			continue
+		}
 		if old, ok := known[d.MAC]; ok {
 			d.DeviceNum = old.DeviceNum
 			d.FirstSeen = old.FirstSeen
@@ -112,6 +128,15 @@ func (db *DB) UpsertDevices(scanned []models.Device) error {
 			d.FWCheckedAt = old.FWCheckedAt
 			d.FWAutoUpdate = old.FWAutoUpdate
 			d.TLSAllowInsecure = old.TLSAllowInsecure
+			// RawConfig/RawStatus are json:"-", so a device that went through
+			// the scan job's pending list arrives without them. Writing that
+			// blanked every RawStatus-derived field until the next refresh.
+			if d.RawConfig == "" {
+				d.RawConfig = old.RawConfig
+			}
+			if d.RawStatus == "" {
+				d.RawStatus = old.RawStatus
+			}
 		} else {
 			maxNum++
 			d.DeviceNum = maxNum
@@ -119,8 +144,8 @@ func (db *DB) UpsertDevices(scanned []models.Device) error {
 		}
 		d.LastSeen = now()
 		d.LastRefreshAttempt = d.LastSeen
-		d.LastRefreshOK = true
-		d.LastRefreshError = ""
+		d.LastRefreshOK = d.ProbeError == ""
+		d.LastRefreshError = d.ProbeError
 		d.ConsecutiveMisses = 0
 		d.Online = true
 		if err := upsertDeviceRow(tx, d); err != nil {

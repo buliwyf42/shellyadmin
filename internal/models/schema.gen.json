@@ -881,6 +881,15 @@
           "tag": "power_w"
         },
         {
+          "name": "ProbeError",
+          "json_name": "probe_error",
+          "go_type": "string",
+          "tag": "probe_error,omitempty",
+          "options": [
+            "omitempty"
+          ]
+        },
+        {
           "name": "Provisioning",
           "json_name": "provisioning",
           "go_type": "map[string]interface {}",

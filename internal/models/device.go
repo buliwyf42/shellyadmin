@@ -109,8 +109,10 @@ type Device struct {
 	RawStatus    string             `json:"-"`
 	// ProbeError is set by the scanner when the device answered /shelly but
 	// Shelly.GetConfig or Shelly.GetStatus failed, so the snapshot above is
-	// incomplete. Not persisted; refresh keeps the stored row instead.
-	ProbeError string `json:"-"`
+	// incomplete. Not a DB column; refresh and scan confirm keep the stored
+	// row instead. Serialized so it survives the scan job's pending list
+	// (API responses use DeviceListView, which does not carry it).
+	ProbeError string `json:"probe_error,omitempty"`
 }
 
 // ConfigBackupState is the device-side backup / custom-default-config state
