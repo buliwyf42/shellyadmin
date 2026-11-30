@@ -275,8 +275,17 @@ func bitsForMaxHosts(max int) int {
 }
 
 func probeGen2(ctx context.Context, client *shellyclient.Client, ip string, dev *models.Device, logFn func(level, msg string)) {
-	config, _ := client.RPC(ctx, ip, "Shelly.GetConfig", nil)
-	status, _ := client.RPC(ctx, ip, "Shelly.GetStatus", nil)
+	config, cerr := client.RPC(ctx, ip, "Shelly.GetConfig", nil)
+	status, serr := client.RPC(ctx, ip, "Shelly.GetStatus", nil)
+	switch {
+	case cerr != nil:
+		dev.ProbeError = "Shelly.GetConfig: " + cerr.Error()
+	case serr != nil:
+		dev.ProbeError = "Shelly.GetStatus: " + serr.Error()
+	}
+	if dev.ProbeError != "" {
+		logFn("DEBUG", fmt.Sprintf("[scan] %s incomplete probe: %s", ip, dev.ProbeError))
+	}
 	dev.RawConfig = marshalMap(config)
 	dev.RawStatus = marshalMap(status)
 

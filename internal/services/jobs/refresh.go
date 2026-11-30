@@ -51,7 +51,7 @@ func (s *Service) RefreshDevice(ctx context.Context, target string) ([]models.De
 	attemptedAt := time.Now().UTC().Format(time.RFC3339)
 	opts := s.host.ScannerProbeOptions(*current, timeout)
 	probed := scanner.ProbeDeviceWithOptions(ctx, current.IP, opts, s.host.Log)
-	if markIdentityMismatch(current, probed, attemptedAt) {
+	if markIdentityMismatch(current, probed, attemptedAt) || markIncompleteProbe(current, probed, attemptedAt) {
 		if err := s.store.UpsertDevice(*current); err != nil {
 			return nil, err
 		}
@@ -221,7 +221,7 @@ func (s *Service) runRefreshJob(ctx context.Context, jobID int64, done chan<- er
 				updated := device
 				probeOpts := s.host.ScannerProbeOptions(device, timeout)
 				found := scanner.ProbeDeviceWithOptions(ctx, device.IP, probeOpts, s.host.Log)
-				if markIdentityMismatch(&updated, found, attemptedAt) {
+				if markIdentityMismatch(&updated, found, attemptedAt) || markIncompleteProbe(&updated, found, attemptedAt) {
 					// recorded on the row; the branches below would overwrite it
 				} else if found != nil && !found.AuthRequired {
 					found.DeviceNum = device.DeviceNum
@@ -292,7 +292,16 @@ func (s *Service) runRefreshJob(ctx context.Context, jobID int64, done chan<- er
 		done <- ctx.Err()
 		return
 	}
-	if err := s.store.UpsertDevices(refreshed); err != nil {
+	// Write each row as decided above. UpsertDevices is the scan-confirm write:
+	// it stamps every device it receives as a successful, online refresh, which
+	// erased every failure this loop recorded (timeouts, auth, identity
+	// mismatch, incomplete probe) and kept unreachable devices online.
+	for _, d := range refreshed {
+		if err = s.store.UpsertDevice(d); err != nil {
+			break
+		}
+	}
+	if err != nil {
 		if cerr := s.store.CompleteJob(jobID, "failed", "", err.Error(), len(devices), len(devices)); cerr != nil {
 			s.host.LogCtx(ctx, "error", fmt.Sprintf("refresh job %d: complete-failed write failed: %v", jobID, cerr))
 		}
@@ -327,6 +336,23 @@ func markIdentityMismatch(row *models.Device, probed *models.Device, attemptedAt
 	if row.ConsecutiveMisses >= 2 {
 		row.Online = false
 	}
+	return true
+}
+
+// markIncompleteProbe keeps the stored snapshot when the device answered
+// /shelly but Shelly.GetConfig or Shelly.GetStatus failed. Writing the probed
+// device instead stored an empty snapshot as a successful refresh, which
+// blanked power, MQTT, cloud and compliance fields until the next good one.
+// The device answered, so it stays online.
+func markIncompleteProbe(row *models.Device, probed *models.Device, attemptedAt string) bool {
+	if probed == nil || probed.ProbeError == "" {
+		return false
+	}
+	row.LastRefreshAttempt = attemptedAt
+	row.LastRefreshOK = false
+	row.LastRefreshError = probed.ProbeError
+	row.Online = true
+	row.ConsecutiveMisses = 0
 	return true
 }
 

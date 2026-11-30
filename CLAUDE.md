@@ -560,6 +560,33 @@ that resolve first (`getent hosts shelly-x.local` inside the running container);
 is to read the A record out of the mDNS answer that `browseMDNS` already receives, not to add an mDNS
 dependency.
 
+### 🩸 The bulk refresh could not record a failure — every row came out `ok` (fixed 2026-11-30)
+
+Found from one plug showing `power_w: null`. Two defects stacked:
+
+- `probeGen2` discarded the errors of `Shelly.GetConfig` / `Shelly.GetStatus`. A device that answered
+  `/shelly` but timed out on the status call came back with an empty snapshot, and the refresh stored
+  it as a success. Measured on `shelly-plug3-18`: `raw_config` and `raw_status` both length 0,
+  `power_w NULL`, `last_refresh_ok 1`; 1 of 10 direct `GetStatus` calls to the plug timed out after
+  5 s, two more took 3.6 s. Now `Device.ProbeError` (not persisted) carries the failed call and `markIncompleteProbe`
+  keeps the stored row.
+- **The bulk refresh wrote through `UpsertDevices`, the scan-confirm write**, which sets
+  `LastRefreshOK = true`, `LastRefreshError = ""`, `Online = true`, `ConsecutiveMisses = 0` on every
+  row it receives. Everything the refresh loop decided per device — timeouts, auth errors, the v1.4.0
+  identity mismatch, misses — was overwritten before it reached the database. Production after 20,448
+  refresh jobs: 47 of 47 rows `last_refresh_ok 1`, `consecutive_misses 0`, no error text. That is why
+  the switched-off `shelly-strip4-02` read `online: true` on 2026-09-14 (section below). The loop now
+  writes each row with `UpsertDevice`.
+
+🩸 **A write helper named for one caller carries that caller's semantics.** `UpsertDevices` is correct
+for confirming a scan (the slice *is* the found set) and wrong for anything else. The comment in the
+loop said "recorded on the row" while the write erased it. A field that has read `ok` on every row for
+months is not a healthy fleet until a failure has been seen to land. Guarded by
+`TestRefreshKeepsSnapshotWhenGetStatusFails` and `TestRefreshAllRecordsUnreachableDevice`.
+
+**Still open:** the scan path. `ProbeError` is `json:"-"` and does not survive the pending list, so a
+`confirm_scan` can still store an incomplete probe as a good row.
+
 ### 🩸 Three ways the rescan repairs nothing (or breaks something else) — all look like success (2026-09-05)
 
 Repairing the stale row above turned out to be booby-trapped three times over. All three sit in the

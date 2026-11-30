@@ -4,6 +4,20 @@ All notable changes to this project will be documented in this file.
 
 ## [Unreleased]
 
+### Fixed
+
+- **A failed status read no longer blanks the device row as a successful
+  refresh.** When a device answered `/shelly` but `Shelly.GetConfig` or
+  `Shelly.GetStatus` failed (a slow plug timing out), the probe discarded the
+  error and the refresh stored an empty snapshot with `last_refresh_ok: true`:
+  `power_w`, MQTT, cloud and compliance fields went blank until the next good
+  refresh. The refresh now keeps the stored row and records the failed call.
+- **The bulk refresh records failures again.** It wrote its results through
+  the scan-confirm write, which stamps every row as a successful online
+  refresh, so no timeout, auth error, identity mismatch or miss it recorded
+  ever reached the database, and an unreachable device stayed `online: true`
+  indefinitely. Rows are now written exactly as the refresh decided them.
+
 ## [1.5.1] - 2026-11-30 — stateless MCP transport
 
 ### Fixed
