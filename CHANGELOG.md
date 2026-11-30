@@ -4,6 +4,8 @@ All notable changes to this project will be documented in this file.
 
 ## [Unreleased]
 
+## [1.5.2] - 2026-11-30 — refresh records failures
+
 ### Fixed
 
 - **A failed status read no longer blanks the device row as a successful

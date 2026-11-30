@@ -38,8 +38,10 @@ threat model and deployment expectations see [SECURITY.md](./SECURITY.md).
 > Per-release detail lives in [CHANGELOG.md](../CHANGELOG.md). Highlights
 > below; older entries kept for narrative continuity.
 
-### 2026-11 (v1.3.0 → v1.5.1)
+### 2026-11 (v1.3.0 → v1.5.2)
 
+- **v1.5.2** (2026-11-30) — refresh no longer stores an empty snapshot as a
+  success, and the bulk refresh records failures again.
 - **v1.5.1** (2026-11-30) — MCP HTTP listener runs stateless: a deploy no
   longer breaks already-connected MCP clients.
 - **v1.5.0** (2026-11-30) — device API calls checked against the Shelly
