@@ -3,6 +3,7 @@ package mcp
 import (
 	"context"
 	"encoding/json"
+	"io"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -253,5 +254,51 @@ func TestBuildWithServiceSharesTheInterlock(t *testing.T) {
 		if strings.Contains(string(blob), `"running":false`) && strings.Contains(string(blob), mac) {
 			t.Fatalf("install ran on a device the SPA is provisioning: %s", blob)
 		}
+	}
+}
+
+// A client that connected before a container recreate still holds the old
+// process's Mcp-Session-Id. In the SDK's session mode the new process answers
+// that id with 404 and the client stays dead until it is restarted; the
+// listener runs stateless so the request is served regardless.
+func TestHTTPSurvivesUnknownSessionID(t *testing.T) {
+	_, _, srv := newTestEnv(t)
+	ts := httptest.NewServer(srv.Handler)
+	defer ts.Close()
+
+	post := func(body, sessionID string) (int, string) {
+		t.Helper()
+		req, _ := http.NewRequest(http.MethodPost, ts.URL, strings.NewReader(body))
+		req.Header.Set("Authorization", "Bearer test-token")
+		req.Header.Set("Content-Type", "application/json")
+		req.Header.Set("Accept", "application/json, text/event-stream")
+		if sessionID != "" {
+			req.Header.Set("Mcp-Session-Id", sessionID)
+		}
+		resp, err := http.DefaultClient.Do(req)
+		if err != nil {
+			t.Fatalf("POST: %v", err)
+		}
+		defer resp.Body.Close()
+		b, _ := io.ReadAll(resp.Body)
+		return resp.StatusCode, string(b)
+	}
+
+	code, body := post(`{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-06-18","capabilities":{},"clientInfo":{"name":"t","version":"0"}}}`, "")
+	if code != http.StatusOK {
+		t.Fatalf("initialize: status %d, body %s", code, body)
+	}
+
+	code, body = post(`{"jsonrpc":"2.0","id":2,"method":"tools/list"}`, "session-from-a-previous-process")
+	if code != http.StatusOK {
+		t.Fatalf("tools/list with stale session id: status %d, want 200; body %s", code, body)
+	}
+	if !strings.Contains(body, `"list_devices"`) {
+		t.Fatalf("tools/list response lacks list_devices: %s", body)
+	}
+
+	code, body = post(`{"jsonrpc":"2.0","id":3,"method":"tools/call","params":{"name":"scan_status","arguments":{}}}`, "session-from-a-previous-process")
+	if code != http.StatusOK || strings.Contains(body, `"error"`) {
+		t.Fatalf("tools/call with stale session id: status %d, body %s", code, body)
 	}
 }

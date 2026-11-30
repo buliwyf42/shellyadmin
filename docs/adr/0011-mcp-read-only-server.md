@@ -404,3 +404,37 @@ attributes calls to a request_id, and the confirm-gated state-changing
 tools require operator approval per call. If multi-tenant or shared
 deployments ever happen, this becomes a real ADR; until then it's
 removed from the roadmap.
+
+## v1.5.1 follow-up — stateless HTTP transport
+
+**Problem.** The HTTP listener built the go-sdk Streamable-HTTP handler with
+nil options, i.e. in session mode. The `Mcp-Session-Id` lives only in the
+process's memory, so after every container recreate the new process answered
+an already-connected client's id with `404 session not found`. The desktop
+client did not recover from that and needed an application restart, while
+the server itself was healthy. Every deploy broke every connected client.
+
+**Decision.** `StreamableHTTPOptions{Stateless: true}`. The handler neither
+reads nor sets `Mcp-Session-Id`; each POST runs in a temporary session with
+default initialization parameters; GET and DELETE return 405. Stdio is
+unaffected.
+
+**Why it is safe here.** Stateless mode rejects every server→client request
+(sampling, elicitation, roots), because the client has no stream to answer
+on. No tool in `internal/mcp` makes one, and all tools are plain
+request/response. A future tool that needs one reopens this decision.
+
+**Price.**
+
+- A connected client learns about added, removed or changed tools only when
+  it reconnects; the server cannot push `tools/list_changed` without a
+  session. Until then a client calling a tool whose input schema changed can
+  get `-32602` (invalid params). After a release that changes the tool
+  surface, reconnect the client.
+- Per-session initialization state (negotiated protocol version, client
+  capabilities) is not retained between requests. Nothing here reads it.
+
+**Guard.** `TestHTTPSurvivesUnknownSessionID` sends `initialize`, then
+`tools/list` and `tools/call` with an invented session id and expects 200
+with a valid result. Against the nil-options handler it fails with
+`404 session not found`.
