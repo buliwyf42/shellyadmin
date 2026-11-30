@@ -107,6 +107,10 @@ type Device struct {
 	ConfigBackup *ConfigBackupState `json:"config_backup,omitempty"`
 	RawConfig    string             `json:"-"`
 	RawStatus    string             `json:"-"`
+	// ProbeError is set by the scanner when the device answered /shelly but
+	// Shelly.GetConfig or Shelly.GetStatus failed, so the snapshot above is
+	// incomplete. Not persisted; refresh keeps the stored row instead.
+	ProbeError string `json:"-"`
 }
 
 // ConfigBackupState is the device-side backup / custom-default-config state
