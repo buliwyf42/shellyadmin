@@ -4,6 +4,8 @@ All notable changes to this project will be documented in this file.
 
 ## [Unreleased]
 
+## [1.5.1] - 2026-11-30 — stateless MCP transport
+
 ### Fixed
 
 - **A deploy no longer breaks connected MCP clients.** The HTTP listener ran
