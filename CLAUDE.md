@@ -237,10 +237,10 @@ an already-connected client keeps working across a restart.
 connected to v1.5.1, a container restart on the same image (new process, new PID): the already-connected
 connector answered `list_devices` straight away, no app restart. 🩸 A connector that connected
 **before** the fix stays dead regardless — its session predates the stateless server, so the first
-deploy of v1.5.1 itself still needed one app restart. **Not yet measured:** whether a deploy that
-changes the server version (`serverInfo.version` in `initialize`) breaks the client anyway; the
-client's error text says "handshake changed". The next release answers it — call through the
-connector after the recreate before restarting the app.
+deploy of v1.5.1 itself still needed one app restart. **Version change measured too (v1.5.1 → v1.5.2,
+2026-11-30):** right after the recreate, `scan_status` through the already-connected connector
+answered, no app restart. The "handshake changed" wording does not mean the client compares
+`serverInfo.version`; stateless holds across releases.
 
 **Release path itself** is `docs/DEVELOPMENT.md`; the one addition from this cut: with the auto-mode
 guard active, a direct release push to `main` is refused as a CI bypass. Routing the release commit
@@ -583,6 +583,11 @@ for confirming a scan (the slice *is* the found set) and wrong for anything else
 loop said "recorded on the row" while the write erased it. A field that has read `ok` on every row for
 months is not a healthy fleet until a failure has been seen to land. Guarded by
 `TestRefreshKeepsSnapshotWhenGetStatusFails` and `TestRefreshAllRecordsUnreachableDevice`.
+
+**In production (v1.5.2, 2026-11-30):** the first bulk refresh on the new code wrote all 47 rows
+individually, 47 of 47 `ok`, no empty snapshot. No device failed in that run, so the failure branch
+is so far proven only by the tests. It is proven in production once a row shows `last_refresh_ok 0`:
+`SELECT name, last_refresh_error, consecutive_misses, online FROM devices WHERE last_refresh_ok=0`.
 
 **Still open:** the scan path. `ProbeError` is `json:"-"` and does not survive the pending list, so a
 `confirm_scan` can still store an incomplete probe as a good row.
