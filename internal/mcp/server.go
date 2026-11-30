@@ -67,9 +67,15 @@ func BuildWithService(svc *services.AppService, token, bind, port, version strin
 	}, nil)
 	register(server, svc)
 
+	// Stateless: no Mcp-Session-Id is issued or checked, so a client that
+	// connected before a container recreate keeps working against the new
+	// process instead of getting 404 on its in-memory session id. Safe here
+	// because no tool makes a server->client request (sampling, elicitation).
+	// Price: a connected client sees added or changed tools only after it
+	// reconnects. See ADR-0011.
 	streamable := mcp.NewStreamableHTTPHandler(func(_ *http.Request) *mcp.Server {
 		return server
-	}, nil)
+	}, &mcp.StreamableHTTPOptions{Stateless: true})
 
 	// S8 — rate-limit the MCP listener at the same token-bucket cadence as
 	// the SPA API (300/min/IP), but with a separate counter store so the

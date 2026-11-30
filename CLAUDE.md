@@ -221,9 +221,17 @@ new binary and driver, which is the change under test. Pick the probe for what t
 outage.** After the recreate, every `scan_status` through the already-connected MCP client returned
 `Session terminated` while the server was demonstrably fine (container `healthy`, log line
 `MCP server starting addr 0.0.0.0:8081`). That is a client-side Streamable-HTTP session pointing at
-a process that no longer exists; it needs a client reconnect, not a fix on the server. A fresh HTTP
-session against the same listener answered immediately. **Check the service first — `RestartCount`,
-health, the startup log — before concluding the deploy broke something.**
+a process that no longer exists. A fresh HTTP session against the same listener answered immediately.
+**Check the service first — `RestartCount`, health, the startup log — before concluding the deploy
+broke something.**
+
+**Corrected in v1.5.1: "not a fix on the server" was wrong.** The cause was server-side: the listener
+ran the go-sdk Streamable-HTTP handler in session mode, which keeps `Mcp-Session-Id` in memory and
+answers an id from the previous process with `404 session not found`. The desktop client does not
+recover from that (`Upstream handshake changed; restart the MCP client`) and stays dead until the app
+restarts, even while the connector list shows it as `connected`. The listener is now stateless, so
+an already-connected client keeps working across a recreate. Measure it after the next deploy rather
+than assuming it: a `tools/list` with an invented `Mcp-Session-Id` must not return 404.
 
 **Release path itself** is `docs/DEVELOPMENT.md`; the one addition from this cut: with the auto-mode
 guard active, a direct release push to `main` is refused as a CI bypass. Routing the release commit
@@ -234,7 +242,7 @@ same content — strictly stricter than the admin bypass the docs allow, and the
 
 Lives in `internal/mcp/`. Two transports share the same 21-tool surface:
 
-- **HTTP** (default for remote access): `cmd/shellyctl/main.go` starts a second listener on `:8081` (configurable via `SHELLYADMIN_MCP_PORT` / `SHELLYADMIN_MCP_BIND`) that speaks Streamable HTTP MCP. Token comes from one of two sources, resolved in this order: (1) `SHELLYADMIN_MCP_TOKEN` env var (operator override, always wins; via `services.DecodeSecretValue` so `_FILE` indirection works), (2) `AppSettings.MCPEnabled && AppSettings.MCPToken != ""` from the persisted settings (added in v0.1.20). When neither is set, the listener does not bind. Authenticated by the resolved token via either `Authorization: Bearer <token>` header **or** a URL whose first path segment IS the token (e.g. `http://host:8081/<token>/` — same shape Home Assistant uses, ergonomic for `mcp-remote`-style clients). Both checks run through `subtle.ConstantTimeCompare`; the matched path prefix is stripped before reaching the SDK handler.
+- **HTTP** (default for remote access): `cmd/shellyctl/main.go` starts a second listener on `:8081` (configurable via `SHELLYADMIN_MCP_PORT` / `SHELLYADMIN_MCP_BIND`) that speaks Streamable HTTP MCP. Token comes from one of two sources, resolved in this order: (1) `SHELLYADMIN_MCP_TOKEN` env var (operator override, always wins; via `services.DecodeSecretValue` so `_FILE` indirection works), (2) `AppSettings.MCPEnabled && AppSettings.MCPToken != ""` from the persisted settings (added in v0.1.20). When neither is set, the listener does not bind. Authenticated by the resolved token via either `Authorization: Bearer <token>` header **or** a URL whose first path segment IS the token (e.g. `http://host:8081/<token>/` — same shape Home Assistant uses, ergonomic for `mcp-remote`-style clients). Both checks run through `subtle.ConstantTimeCompare`; the matched path prefix is stripped before reaching the SDK handler. The handler runs **stateless** (`StreamableHTTPOptions{Stateless: true}`, v1.5.1): no `Mcp-Session-Id` is issued or checked, every POST gets a temporary session, GET/DELETE answer 405. Reason: in session mode the id lives only in memory, so every container recreate left connected clients on a 404 they never recovered from. This only holds while no tool makes a server→client request (sampling, elicitation, roots) — the SDK rejects those in stateless mode, so adding one means revisiting this choice. Price: a connected client sees added or changed tools only after it reconnects. Guarded by `TestHTTPSurvivesUnknownSessionID`. Stdio is unaffected.
 - **Stdio** (v0.2.3+, for Claude Desktop on the same host): `shellyctl mcp` subcommand. `cmd/shellyctl/mcp_stdio.go` opens the database, builds a minimal AppService (no background workers — query session, not server), and serves over `mcp.StdioTransport` via `internal/mcp.RunStdio`. No transport-level auth — the parent process spawning the binary IS the trust boundary; host filesystem permissions on the data dir are the remaining gate. Logs to stderr; stdout carries JSON-RPC frames. SQLite WAL mode handles concurrent readers if a long-running HTTP-mode container shares the same data dir.
 
 - **Surface (v0.2.3)**: 21 tools. **13 read-only**: list_devices, get_device, list_device_actions, scan_status, firmware_status, firmware_install_status, list_templates, get_template, list_credentials, get_settings, get_logs, export_device, compliance_summary. **8 state-changing, all confirm-gated**: refresh_device, refresh_all_devices, start_scan, confirm_scan, firmware_check, firmware_install, execute_device_action, bulk_action. All thin adapters over `services.AppService`. Hard exclusion: anything that mutates ShellyAdmin's *own* config (save_settings, save_credential, save_template, provision, clear_logs).

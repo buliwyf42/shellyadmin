@@ -4,6 +4,15 @@ All notable changes to this project will be documented in this file.
 
 ## [Unreleased]
 
+### Fixed
+
+- **A deploy no longer breaks connected MCP clients.** The HTTP listener ran
+  the Streamable-HTTP handler in session mode, which keeps `Mcp-Session-Id`
+  only in memory; after a container recreate every already-connected client
+  got `404 session not found` and stayed dead until it was restarted. The
+  listener is now stateless. A connected client sees new or changed tools
+  only after it reconnects (ADR-0011). Stdio is unchanged.
+
 ## [1.5.0] - 2026-11-30 — device API alignment
 
 Checked against the Shelly API docs (Gen2/3/4 device pages, changelog up to
