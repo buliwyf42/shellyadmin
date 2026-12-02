@@ -58,8 +58,10 @@
           <button
             class="btn btn-sm btn-outline-danger"
             on:click={() => removeCreate(i)}
-            aria-label="Remove webhook">×</button
+            aria-label="Remove webhook"
           >
+            ×
+          </button>
         </div>
         <div class="sa-webhooks-row">
           <div class="sa-webhooks-field-cid">

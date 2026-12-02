@@ -61,8 +61,10 @@
                 <button
                   class="btn btn-sm btn-outline-danger"
                   on:click={() => removeScript(i)}
-                  aria-label="Remove script">×</button
+                  aria-label="Remove script"
                 >
+                  ×
+                </button>
               </td>
             </tr>
           {/each}

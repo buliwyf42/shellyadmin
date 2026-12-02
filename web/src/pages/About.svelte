@@ -29,9 +29,9 @@
               Self-hosted device management for trusted Shelly fleets.
             </p>
           </div>
-          <a class="btn btn-outline-light" href={projectURL} target="_blank" rel="noreferrer"
-            >Project on GitHub</a
-          >
+          <a class="btn btn-outline-light" href={projectURL} target="_blank" rel="noreferrer">
+            Project on GitHub
+          </a>
         </div>
         {#if loadError}
           <div class="alert alert-warning py-2">{loadError}</div>
@@ -47,9 +47,9 @@
           <dd class="col-sm-8"><code>{backend.commit || 'unknown'}</code></dd>
           <dt class="col-sm-4 text-secondary">Project</dt>
           <dd class="col-sm-8">
-            <a class="project-link" href={projectURL} target="_blank" rel="noreferrer"
-              >{projectURL}</a
-            >
+            <a class="project-link" href={projectURL} target="_blank" rel="noreferrer">
+              {projectURL}
+            </a>
           </dd>
           <dt class="col-sm-4 text-secondary">Frontend Stack</dt>
           <dd class="col-sm-8">Svelte + Vite</dd>

@@ -127,8 +127,10 @@
       type="button"
       class="btn btn-sm btn-outline-secondary"
       on:click={clearPEM}
-      disabled={!pem && results.length === 0}>Clear</button
+      disabled={!pem && results.length === 0}
     >
+      Clear
+    </button>
   </div>
 
   <label class="form-label" for="user-ca-pem">PEM content</label>
@@ -156,9 +158,9 @@
         : `Upload ${kindLabel} to ${selectedDevices.length} device${selectedDevices.length === 1 ? '' : 's'}`}
     </button>
     {#if selectedDevices.length === 0}
-      <span class="text-secondary text-hint-md"
-        >Select at least one device in the list on the left.</span
-      >
+      <span class="text-secondary text-hint-md">
+        Select at least one device in the list on the left.
+      </span>
     {/if}
   </div>
 

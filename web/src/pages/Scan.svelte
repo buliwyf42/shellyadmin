@@ -94,18 +94,24 @@
     <h1 class="h5 mb-0">Discovery workflow</h1>
   </div>
   <div class="page-toolbar">
-    <button class="btn btn-warning text-dark" on:click={start} disabled={status.running}
-      >Start Scan</button
-    >
+    <button class="btn btn-warning text-dark" on:click={start} disabled={status.running}>
+      Start Scan
+    </button>
     <button class="btn btn-outline-light" on:click={poll}>Refresh Status</button>
-    <button class="btn btn-outline-success" on:click={addAll} disabled={status.pending.length === 0}
-      >Add All</button
+    <button
+      class="btn btn-outline-success"
+      on:click={addAll}
+      disabled={status.pending.length === 0}
     >
+      Add All
+    </button>
     <button
       class="btn btn-outline-warning"
       on:click={addNewOnly}
-      disabled={!status.pending.some((d) => d.is_new)}>Add New Only</button
+      disabled={!status.pending.some((d) => d.is_new)}
     >
+      Add New Only
+    </button>
   </div>
 </section>
 
@@ -170,8 +176,9 @@
               <span
                 class="badge bg-warning text-dark ms-2"
                 title="Stored address {device.previous_ip}. Add All moves this device and its credentials to {device.ip}. Check that this is really the same device."
-                >IP changed (was {device.previous_ip})</span
               >
+                IP changed (was {device.previous_ip})
+              </span>
             {/if}
           </div>
         {/each}

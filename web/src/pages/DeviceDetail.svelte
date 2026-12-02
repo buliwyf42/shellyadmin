@@ -108,9 +108,9 @@
 
 <section class="page-hero">
   <div class="page-hero-stack">
-    <button class="btn btn-outline-light btn-sm mb-2" on:click={() => navigate('/')}
-      >Back to Devices</button
-    >
+    <button class="btn btn-outline-light btn-sm mb-2" on:click={() => navigate('/')}>
+      Back to Devices
+    </button>
     <h1 class="h4 mb-0">
       {detail?.device.name || detail?.device.serial || detail?.device.mac || target}
       {#if detail?.device.app}
@@ -132,9 +132,9 @@
       <option value="stable">Stable</option>
       <option value="beta">Beta</option>
     </select>
-    <button class="btn btn-sm btn-outline-light" on:click={exportDevice} disabled={!detail}
-      >Export JSON</button
-    >
+    <button class="btn btn-sm btn-outline-light" on:click={exportDevice} disabled={!detail}>
+      Export JSON
+    </button>
   </div>
 </section>
 
@@ -155,27 +155,29 @@
               <span class="text-secondary">Type</span><strong
                 title={detail.device.app && detail.device.model
                   ? `App: ${detail.device.app}\nModel: ${detail.device.model}`
-                  : ''}>{detail.device.app || detail.device.model || 'n/a'}</strong
+                  : ''}
               >
+                {detail.device.app || detail.device.model || 'n/a'}
+              </strong>
             </div>
             <div>
-              <span class="text-secondary">Model SKU</span><strong
-                >{detail.device.model || 'n/a'}{#if modelName(detail.device.model)}
+              <span class="text-secondary">Model SKU</span><strong>
+                {detail.device.model || 'n/a'}{#if modelName(detail.device.model)}
                   <span class="text-secondary">({modelName(detail.device.model)})</span>
-                {/if}</strong
-              >
+                {/if}
+              </strong>
             </div>
             <div>
-              <span class="text-secondary">Firmware</span><strong title={detail.device.fw_id || ''}
-                >{detail.device.fw || 'n/a'}</strong
-              >
+              <span class="text-secondary">Firmware</span><strong title={detail.device.fw_id || ''}>
+                {detail.device.fw || 'n/a'}
+              </strong>
             </div>
             {#if detail.device.fw_id}
               <div>
                 <span class="text-secondary">Firmware ID</span>
-                <strong class="font-monospace small" title={detail.device.fw_id}
-                  >{detail.device.fw_id}</strong
-                >
+                <strong class="font-monospace small" title={detail.device.fw_id}>
+                  {detail.device.fw_id}
+                </strong>
               </div>
             {/if}
             <div>
@@ -206,9 +208,9 @@
               </div>
             {/if}
             <div>
-              <span class="text-secondary">Online</span><strong
-                >{detail.device.online ? 'Yes' : 'No'}</strong
-              >
+              <span class="text-secondary">Online</span><strong>
+                {detail.device.online ? 'Yes' : 'No'}
+              </strong>
             </div>
             <div>
               <span class="text-secondary">Last Success</span>
@@ -221,51 +223,50 @@
               </strong>
             </div>
             <div>
-              <span class="text-secondary">Auth</span><strong
-                >{detail.device.auth_required
-                  ? detail.device.auth_error || 'required'
-                  : 'clear'}</strong
-              >
+              <span class="text-secondary">Auth</span><strong>
+                {detail.device.auth_required ? detail.device.auth_error || 'required' : 'clear'}
+              </strong>
             </div>
             <div>
-              <span class="text-secondary">Scheme</span><strong class="font-monospace"
-                >{detail.device.scheme || 'http'}</strong
-              >
+              <span class="text-secondary">Scheme</span><strong class="font-monospace">
+                {detail.device.scheme || 'http'}
+              </strong>
             </div>
             {#if detail.device.enhanced_security !== null && detail.device.enhanced_security !== undefined}
               <div>
-                <span class="text-secondary">Enhanced Security</span><strong
-                  >{detail.device.enhanced_security ? 'on' : 'off'}</strong
-                >
+                <span class="text-secondary">Enhanced Security</span><strong>
+                  {detail.device.enhanced_security ? 'on' : 'off'}
+                </strong>
               </div>
             {/if}
             {#if detail.device.tls_cert_valid !== null && detail.device.tls_cert_valid !== undefined}
               <div>
-                <span class="text-secondary">TLS Cert</span><strong
-                  >{detail.device.tls_cert_valid ? 'valid' : 'invalid'}</strong
-                >
+                <span class="text-secondary">TLS Cert</span><strong>
+                  {detail.device.tls_cert_valid ? 'valid' : 'invalid'}
+                </strong>
               </div>
             {/if}
             {#if detail.device.auth_locked_until}
               <div>
                 <span class="text-secondary">Auth Locked Until</span><strong
                   title={formatDateTime(detail.device.auth_locked_until)}
-                  >{formatRelativeDateTime(detail.device.auth_locked_until)}</strong
                 >
+                  {formatRelativeDateTime(detail.device.auth_locked_until)}
+                </strong>
               </div>
             {/if}
             {#if detail.device.wifi_hostname}
               <div>
-                <span class="text-secondary">Hostname</span><strong class="font-monospace"
-                  >{detail.device.wifi_hostname}</strong
-                >
+                <span class="text-secondary">Hostname</span><strong class="font-monospace">
+                  {detail.device.wifi_hostname}
+                </strong>
               </div>
             {/if}
             {#if detail.device.wifi_channel}
               <div>
-                <span class="text-secondary">WiFi Channel</span><strong
-                  >{detail.device.wifi_channel}</strong
-                >
+                <span class="text-secondary">WiFi Channel</span><strong>
+                  {detail.device.wifi_channel}
+                </strong>
               </div>
             {/if}
           </div>
@@ -278,22 +279,22 @@
             <h2 class="h5">Live Readings</h2>
             <div class="detail-grid">
               <div>
-                <span class="text-secondary">Power</span><strong class="font-monospace"
-                  >{detail.device.power_w?.toFixed(1)} W</strong
-                >
+                <span class="text-secondary">Power</span><strong class="font-monospace">
+                  {detail.device.power_w?.toFixed(1)} W
+                </strong>
               </div>
               {#if detail.device.voltage_v !== null && detail.device.voltage_v !== undefined}
                 <div>
-                  <span class="text-secondary">Voltage</span><strong class="font-monospace"
-                    >{detail.device.voltage_v?.toFixed(1)} V</strong
-                  >
+                  <span class="text-secondary">Voltage</span><strong class="font-monospace">
+                    {detail.device.voltage_v?.toFixed(1)} V
+                  </strong>
                 </div>
               {/if}
               {#if detail.device.current_a !== null && detail.device.current_a !== undefined}
                 <div>
-                  <span class="text-secondary">Current</span><strong class="font-monospace"
-                    >{detail.device.current_a?.toFixed(2)} A</strong
-                  >
+                  <span class="text-secondary">Current</span><strong class="font-monospace">
+                    {detail.device.current_a?.toFixed(2)} A
+                  </strong>
                 </div>
               {/if}
             </div>
@@ -412,16 +413,20 @@
             on:click={() => {
               confirmAction = null;
               confirmTyped = '';
-            }}>Cancel</button
+            }}
           >
+            Cancel
+          </button>
           <button
             class="btn btn-danger"
             on:click={confirmAndRun}
             disabled={!confirmReady}
             title={confirmReady
               ? 'Run the destructive action'
-              : 'Type the device name exactly to enable'}>{confirmAction.label}</button
+              : 'Type the device name exactly to enable'}
           >
+            {confirmAction.label}
+          </button>
         </div>
       </div>
     </div>

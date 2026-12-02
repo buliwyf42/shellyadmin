@@ -778,14 +778,17 @@
             class="btn btn-warning text-dark"
             on:click={runProvision}
             disabled={selected.size === 0 || running}
-            >{running ? 'Provisioning...' : `Provision ${selected.size}`}</button
           >
+            {running ? 'Provisioning...' : `Provision ${selected.size}`}
+          </button>
           {#if advancedModeEnabled}
             <button
               class="btn btn-outline-light"
               on:click={syncJSONFromForm}
-              disabled={viewMode !== 'form'}>Sync JSON</button
+              disabled={viewMode !== 'form'}
             >
+              Sync JSON
+            </button>
           {/if}
         </div>
       </div>

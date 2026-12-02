@@ -52,18 +52,20 @@
       <option value="stable">FW channel: Stable</option>
       <option value="beta">FW channel: Beta</option>
     </select>
-    <button class="btn btn-outline-light" on:click={onToggleColumns}
-      >{showColumns ? 'Hide Columns' : 'Columns'}</button
-    >
-    <button class="btn btn-warning text-dark" on:click={onRefresh} disabled={loading}
-      >Refresh</button
-    >
+    <button class="btn btn-outline-light" on:click={onToggleColumns}>
+      {showColumns ? 'Hide Columns' : 'Columns'}
+    </button>
+    <button class="btn btn-warning text-dark" on:click={onRefresh} disabled={loading}>
+      Refresh
+    </button>
     <button
       class="btn btn-outline-warning"
       on:click={onRebootAll}
       disabled={loading || listedCount === 0}
-      title="Reboot all listed devices">Reboot All</button
+      title="Reboot all listed devices"
     >
+      Reboot All
+    </button>
   </div>
 </section>
 

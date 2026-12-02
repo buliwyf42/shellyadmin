@@ -226,8 +226,9 @@
             />
           </div>
           <div class="col-md-4">
-            <label class="form-label" for="settings-refresh-timeout">Refresh timeout (s)</label
-            ><input
+            <label class="form-label" for="settings-refresh-timeout">
+              Refresh timeout (s)
+            </label><input
               id="settings-refresh-timeout"
               class="form-control"
               type="number"
@@ -248,8 +249,9 @@
           <span>Enable mDNS-assisted discovery</span>
         </label>
 
-        <button class="btn btn-warning text-dark mt-3" on:click={saveSettings}>Save Settings</button
-        >
+        <button class="btn btn-warning text-dark mt-3" on:click={saveSettings}>
+          Save Settings
+        </button>
       </div>
     </div>
   </div>
@@ -327,8 +329,9 @@
           </div>
         </div>
 
-        <button class="btn btn-warning text-dark mt-3" on:click={saveSettings}>Save Settings</button
-        >
+        <button class="btn btn-warning text-dark mt-3" on:click={saveSettings}>
+          Save Settings
+        </button>
       </div>
     </div>
   </div>
@@ -349,9 +352,9 @@
         <p class="text-secondary small mb-3">
           Exposes a Model Context Protocol server on port 8081 (default) so LLM-driven agents can
           introspect the fleet — list devices, check firmware status, read compliance, inspect logs.
-          State-changing operations are deliberately not exposed. <strong
-            >Saves apply immediately</strong
-          > — the listener starts, stops, or rotates its token without restarting the container.
+          State-changing operations are deliberately not exposed. <strong>
+            Saves apply immediately
+          </strong> — the listener starts, stops, or rotates its token without restarting the container.
         </p>
 
         {#if settings.mcp_managed_by_env}
@@ -484,13 +487,14 @@
         <h3 class="h6 mt-3">Generation badge colors</h3>
         <p class="text-secondary small mb-2">
           Used on the Devices and Firmware pages. Live preview:
-          <span class={`badge ${settings.gen2_badge_class || 'bg-warning text-dark'}`}>Gen 2.x</span
-          >
+          <span class={`badge ${settings.gen2_badge_class || 'bg-warning text-dark'}`}>
+            Gen 2.x
+          </span>
           <span class={`badge ${settings.gen3_badge_class || 'bg-success'}`}>Gen 3.x</span>
           <span class={`badge ${settings.gen4_badge_class || 'bg-info text-dark'}`}>Gen 4.x</span>
-          <span class={`badge ${settings.gen_frozen_badge_class || 'bg-warning text-dark'}`}
-            >Gen 2.x (frozen)</span
-          >
+          <span class={`badge ${settings.gen_frozen_badge_class || 'bg-warning text-dark'}`}>
+            Gen 2.x (frozen)
+          </span>
         </p>
         <div class="row g-3">
           <div class="col-md-3">
@@ -543,8 +547,9 @@
           </div>
         </div>
 
-        <button class="btn btn-warning text-dark mt-3" on:click={saveSettings}>Save Settings</button
-        >
+        <button class="btn btn-warning text-dark mt-3" on:click={saveSettings}>
+          Save Settings
+        </button>
       </div>
     </div>
   </div>
@@ -572,11 +577,17 @@
           <button
             class="btn btn-outline-light"
             on:click={dryRunImport}
-            disabled={!importText.trim()}>Dry Run</button
+            disabled={!importText.trim()}
           >
-          <button class="btn btn-warning text-dark" on:click={applyImport} disabled={!pendingImport}
-            >Apply Import</button
+            Dry Run
+          </button>
+          <button
+            class="btn btn-warning text-dark"
+            on:click={applyImport}
+            disabled={!pendingImport}
           >
+            Apply Import
+          </button>
         </div>
 
         {#if importReport}

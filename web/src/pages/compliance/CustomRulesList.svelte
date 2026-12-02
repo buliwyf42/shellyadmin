@@ -73,9 +73,9 @@
           />
         </div>
         <div data-span="2">
-          <button class="btn btn-sm btn-outline-danger" on:click={() => onRemove(idx)}
-            >Remove</button
-          >
+          <button class="btn btn-sm btn-outline-danger" on:click={() => onRemove(idx)}>
+            Remove
+          </button>
         </div>
       </div>
     </div>

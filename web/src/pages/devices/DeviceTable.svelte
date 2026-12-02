@@ -110,9 +110,9 @@
             {sortDir}
             onSort={setSort}
           />{/if}
-        {#if $colVis.capabilities}<th title="Component instance counts (switch / cover / light)"
-            >Capabilities</th
-          >{/if}
+        {#if $colVis.capabilities}<th title="Component instance counts (switch / cover / light)">
+            Capabilities
+          </th>{/if}
         {#if $colVis.online}<SortHeader
             label="Online"
             column="online"
@@ -310,17 +310,17 @@
         <tr class:device-stale={refreshState(device) === 'stale'}>
           {#if $colVis.device_num}<td>{String(device.device_num).padStart(2, '0')}</td>{/if}
           {#if $colVis.name}<td>{device.name || device.serial || device.mac}</td>{/if}
-          {#if $colVis.ip}<td
-              ><a href={`http://${device.ip}`} target="_blank" rel="noreferrer" class="ip-link"
-                >{device.ip}</a
-              ></td
-            >{/if}
+          {#if $colVis.ip}<td>
+              <a href={`http://${device.ip}`} target="_blank" rel="noreferrer" class="ip-link">
+                {device.ip}
+              </a>
+            </td>{/if}
           {#if $colVis.mac}<td class="font-monospace">{device.mac}</td>{/if}
-          {#if $colVis.gen}<td
-              ><span class={`badge ${supportClass(device)}`} title={supportTitle(device)}
-                >{generationLabel(device)}</span
-              ></td
-            >{/if}
+          {#if $colVis.gen}<td>
+              <span class={`badge ${supportClass(device)}`} title={supportTitle(device)}>
+                {generationLabel(device)}
+              </span>
+            </td>{/if}
           {#if $colVis.model}<td>
               {#if device.app || device.model}
                 {@const friendly = modelName(device.model)}
@@ -363,9 +363,9 @@
               {:else if device.fw_auto_update === 'off'}
                 <span class="badge bg-secondary" title="auto-update disabled">off</span>
               {:else}
-                <span class="badge bg-dark border border-secondary" title="not yet read"
-                  >unknown</span
-                >
+                <span class="badge bg-dark border border-secondary" title="not yet read">
+                  unknown
+                </span>
               {/if}
             </td>
           {/if}
@@ -374,16 +374,22 @@
               <div class="d-flex gap-1 flex-wrap">
                 {#if device.switch_count}<span
                     class="badge bg-secondary"
-                    title="{device.switch_count} switch component(s)">⚡ {device.switch_count}</span
-                  >{/if}
+                    title="{device.switch_count} switch component(s)"
+                  >
+                    ⚡ {device.switch_count}
+                  </span>{/if}
                 {#if device.cover_count}<span
                     class="badge bg-secondary"
-                    title="{device.cover_count} cover component(s)">⇅ {device.cover_count}</span
-                  >{/if}
+                    title="{device.cover_count} cover component(s)"
+                  >
+                    ⇅ {device.cover_count}
+                  </span>{/if}
                 {#if device.light_count}<span
                     class="badge bg-secondary"
-                    title="{device.light_count} light component(s)">💡 {device.light_count}</span
-                  >{/if}
+                    title="{device.light_count} light component(s)"
+                  >
+                    💡 {device.light_count}
+                  </span>{/if}
                 {#if !device.switch_count && !device.cover_count && !device.light_count}
                   <span class="text-secondary">—</span>
                 {/if}
@@ -393,128 +399,134 @@
           {#if $colVis.online}
             <td>
               <div class="d-flex gap-2 align-items-center flex-wrap">
-                <span class={`badge ${statusBadgeClass(device.online)}`}
-                  >{statusText(device.online, 'Online', 'Offline')}</span
-                >
+                <span class={`badge ${statusBadgeClass(device.online)}`}>
+                  {statusText(device.online, 'Online', 'Offline')}
+                </span>
                 <span
                   class={`badge ${refreshStateBadgeClass(device)}`}
-                  title={refreshStateTitle(device)}>{refreshStateText(device)}</span
+                  title={refreshStateTitle(device)}
                 >
+                  {refreshStateText(device)}
+                </span>
               </div>
             </td>
           {/if}
-          {#if $colVis.wifi_ssid}<td
-              >{#if device.wifi_ssid}{device.wifi_ssid}{:else}<span class="text-secondary">n/a</span
-                >{/if}</td
-            >{/if}
+          {#if $colVis.wifi_ssid}<td>
+              {#if device.wifi_ssid}{device.wifi_ssid}{:else}<span class="text-secondary">
+                  n/a
+                </span>{/if}
+            </td>{/if}
           {#if $colVis.mqtt_enabled}
-            <td
-              ><span class={`badge ${statusBadgeClass(device.mqtt_enabled)}`}
-                >{statusText(device.mqtt_enabled)}</span
-              ></td
-            >
+            <td>
+              <span class={`badge ${statusBadgeClass(device.mqtt_enabled)}`}>
+                {statusText(device.mqtt_enabled)}
+              </span>
+            </td>
           {/if}
-          {#if $colVis.mqtt_server}<td
-              >{#if device.mqtt_server}{device.mqtt_server}{:else}<span class="text-secondary"
-                  >n/a</span
-                >{/if}</td
-            >{/if}
-          {#if $colVis.mqtt_client_id}<td
-              >{#if device.mqtt_client_id}{device.mqtt_client_id}{:else}<span class="text-secondary"
-                  >n/a</span
-                >{/if}</td
-            >{/if}
-          {#if $colVis.mqtt_topic_prefix}<td
-              >{#if device.mqtt_topic_prefix}{device.mqtt_topic_prefix}{:else}<span
-                  class="text-secondary">n/a</span
-                >{/if}</td
-            >{/if}
-          {#if $colVis.cloud_connected}<td
-              ><span class={`badge ${statusBadgeClass(device.cloud_connected)}`}
-                >{statusText(device.cloud_connected, 'Connected', 'Off')}</span
-              ></td
-            >{/if}
-          {#if $colVis.ws_connected}<td
-              ><span class={`badge ${statusBadgeClass(device.ws_connected)}`}
-                >{statusText(device.ws_connected, 'Connected', 'Off')}</span
-              ></td
-            >{/if}
-          {#if $colVis.tz}<td
-              >{#if device.tz}{device.tz}{:else}<span class="text-secondary">n/a</span>{/if}</td
-            >{/if}
-          {#if $colVis.sntp_server}<td
-              >{#if device.sntp_server}{device.sntp_server}{:else}<span class="text-secondary"
-                  >n/a</span
-                >{/if}</td
-            >{/if}
-          {#if $colVis.serial}<td class="font-monospace"
-              >{#if device.serial}{device.serial}{:else}<span class="text-secondary">n/a</span
-                >{/if}</td
-            >{/if}
-          {#if $colVis.matter_enabled}<td
-              ><span class={`badge ${statusBadgeClass(device.matter_enabled)}`}
-                >{statusText(device.matter_enabled)}</span
-              ></td
-            >{/if}
-          {#if $colVis.ble_gw_enabled}<td
-              ><span class={`badge ${statusBadgeClass(device.ble_gw_enabled)}`}
-                >{statusText(device.ble_gw_enabled)}</span
-              ></td
-            >{/if}
-          {#if $colVis.coords}<td
-              >{#if formatCoords(device) !== 'n/a'}{formatCoords(device)}{:else}<span
-                  class="text-secondary">n/a</span
-                >{/if}</td
-            >{/if}
-          {#if $colVis.eco_mode}<td
-              ><span class={`badge ${statusBadgeClass(device.eco_mode)}`}
-                >{statusText(device.eco_mode)}</span
-              ></td
-            >{/if}
-          {#if $colVis.discoverable}<td
-              ><span class={`badge ${statusBadgeClass(device.discoverable)}`}
-                >{statusText(device.discoverable)}</span
-              ></td
-            >{/if}
+          {#if $colVis.mqtt_server}<td>
+              {#if device.mqtt_server}{device.mqtt_server}{:else}<span class="text-secondary">
+                  n/a
+                </span>{/if}
+            </td>{/if}
+          {#if $colVis.mqtt_client_id}<td>
+              {#if device.mqtt_client_id}{device.mqtt_client_id}{:else}<span class="text-secondary">
+                  n/a
+                </span>{/if}
+            </td>{/if}
+          {#if $colVis.mqtt_topic_prefix}<td>
+              {#if device.mqtt_topic_prefix}{device.mqtt_topic_prefix}{:else}<span
+                  class="text-secondary"
+                >
+                  n/a
+                </span>{/if}
+            </td>{/if}
+          {#if $colVis.cloud_connected}<td>
+              <span class={`badge ${statusBadgeClass(device.cloud_connected)}`}>
+                {statusText(device.cloud_connected, 'Connected', 'Off')}
+              </span>
+            </td>{/if}
+          {#if $colVis.ws_connected}<td>
+              <span class={`badge ${statusBadgeClass(device.ws_connected)}`}>
+                {statusText(device.ws_connected, 'Connected', 'Off')}
+              </span>
+            </td>{/if}
+          {#if $colVis.tz}<td>
+              {#if device.tz}{device.tz}{:else}<span class="text-secondary">n/a</span>{/if}
+            </td>{/if}
+          {#if $colVis.sntp_server}<td>
+              {#if device.sntp_server}{device.sntp_server}{:else}<span class="text-secondary">
+                  n/a
+                </span>{/if}
+            </td>{/if}
+          {#if $colVis.serial}<td class="font-monospace">
+              {#if device.serial}{device.serial}{:else}<span class="text-secondary">n/a</span>{/if}
+            </td>{/if}
+          {#if $colVis.matter_enabled}<td>
+              <span class={`badge ${statusBadgeClass(device.matter_enabled)}`}>
+                {statusText(device.matter_enabled)}
+              </span>
+            </td>{/if}
+          {#if $colVis.ble_gw_enabled}<td>
+              <span class={`badge ${statusBadgeClass(device.ble_gw_enabled)}`}>
+                {statusText(device.ble_gw_enabled)}
+              </span>
+            </td>{/if}
+          {#if $colVis.coords}<td>
+              {#if formatCoords(device) !== 'n/a'}{formatCoords(device)}{:else}<span
+                  class="text-secondary"
+                >
+                  n/a
+                </span>{/if}
+            </td>{/if}
+          {#if $colVis.eco_mode}<td>
+              <span class={`badge ${statusBadgeClass(device.eco_mode)}`}>
+                {statusText(device.eco_mode)}
+              </span>
+            </td>{/if}
+          {#if $colVis.discoverable}<td>
+              <span class={`badge ${statusBadgeClass(device.discoverable)}`}>
+                {statusText(device.discoverable)}
+              </span>
+            </td>{/if}
           {#if $colVis.scheme}<td class="font-monospace">{device.scheme || 'http'}</td>{/if}
-          {#if $colVis.wifi_hostname}<td
-              >{#if device.wifi_hostname}{device.wifi_hostname}{:else}<span class="text-secondary"
-                  >n/a</span
-                >{/if}</td
-            >{/if}
-          {#if $colVis.wifi_channel}<td class="text-end"
-              >{#if device.wifi_channel}{device.wifi_channel}{:else}<span class="text-secondary"
-                  >n/a</span
-                >{/if}</td
-            >{/if}
-          {#if $colVis.enhanced_security}<td
-              ><span class={`badge ${statusBadgeClass(device.enhanced_security ?? null)}`}
-                >{statusText(device.enhanced_security ?? null)}</span
-              ></td
-            >{/if}
-          {#if $colVis.tls_cert_valid}<td
-              ><span class={`badge ${statusBadgeClass(device.tls_cert_valid ?? null)}`}
-                >{statusText(device.tls_cert_valid ?? null)}</span
-              ></td
-            >{/if}
-          {#if $colVis.power_w}<td class="text-end font-monospace"
-              >{#if device.power_w !== null && device.power_w !== undefined}{device.power_w.toFixed(
+          {#if $colVis.wifi_hostname}<td>
+              {#if device.wifi_hostname}{device.wifi_hostname}{:else}<span class="text-secondary">
+                  n/a
+                </span>{/if}
+            </td>{/if}
+          {#if $colVis.wifi_channel}<td class="text-end">
+              {#if device.wifi_channel}{device.wifi_channel}{:else}<span class="text-secondary">
+                  n/a
+                </span>{/if}
+            </td>{/if}
+          {#if $colVis.enhanced_security}<td>
+              <span class={`badge ${statusBadgeClass(device.enhanced_security ?? null)}`}>
+                {statusText(device.enhanced_security ?? null)}
+              </span>
+            </td>{/if}
+          {#if $colVis.tls_cert_valid}<td>
+              <span class={`badge ${statusBadgeClass(device.tls_cert_valid ?? null)}`}>
+                {statusText(device.tls_cert_valid ?? null)}
+              </span>
+            </td>{/if}
+          {#if $colVis.power_w}<td class="text-end font-monospace">
+              {#if device.power_w !== null && device.power_w !== undefined}{device.power_w.toFixed(
                   1,
-                )}{:else}<span class="text-secondary">n/a</span>{/if}</td
-            >{/if}
-          {#if $colVis.voltage_v}<td class="text-end font-monospace"
-              >{#if device.voltage_v !== null && device.voltage_v !== undefined}{device.voltage_v.toFixed(
+                )}{:else}<span class="text-secondary">n/a</span>{/if}
+            </td>{/if}
+          {#if $colVis.voltage_v}<td class="text-end font-monospace">
+              {#if device.voltage_v !== null && device.voltage_v !== undefined}{device.voltage_v.toFixed(
                   0,
-                )}{:else}<span class="text-secondary">n/a</span>{/if}</td
-            >{/if}
-          {#if $colVis.current_a}<td class="text-end font-monospace"
-              >{#if device.current_a !== null && device.current_a !== undefined}{device.current_a.toFixed(
+                )}{:else}<span class="text-secondary">n/a</span>{/if}
+            </td>{/if}
+          {#if $colVis.current_a}<td class="text-end font-monospace">
+              {#if device.current_a !== null && device.current_a !== undefined}{device.current_a.toFixed(
                   2,
-                )}{:else}<span class="text-secondary">n/a</span>{/if}</td
-            >{/if}
-          {#if $colVis.first_seen}<td title={formatDateTime(device.first_seen)}
-              >{formatRelativeDateTime(device.first_seen)}</td
-            >{/if}
+                )}{:else}<span class="text-secondary">n/a</span>{/if}
+            </td>{/if}
+          {#if $colVis.first_seen}<td title={formatDateTime(device.first_seen)}>
+              {formatRelativeDateTime(device.first_seen)}
+            </td>{/if}
           {#if $colVis.last_seen}
             <td title={refreshStateTitle(device)}>
               {#if device.last_seen}
@@ -524,12 +536,9 @@
               {/if}
             </td>
           {/if}
-          {#if $colVis.compliance}<td
-              ><ComplianceBadge
-                compliant={device.compliant}
-                issues={device.compliance_issues}
-              /></td
-            >{/if}
+          {#if $colVis.compliance}<td>
+              <ComplianceBadge compliant={device.compliant} issues={device.compliance_issues} />
+            </td>{/if}
           <td class="text-end">
             <div class="d-flex justify-content-end gap-2">
               <button
@@ -538,16 +547,18 @@
                 aria-label={`Open detail for ${device.name || device.mac}`}
                 on:click={() => onOpenDetail(device)}
                 disabled={rowBusy[device.mac]?.refresh || rowBusy[device.mac]?.remove}
-                ><span aria-hidden="true">⋯</span></button
               >
+                <span aria-hidden="true">⋯</span>
+              </button>
               <button
                 class="btn btn-sm btn-outline-light row-action-btn"
                 title="Refresh this device now"
                 aria-label={`Refresh ${device.name || device.mac}`}
                 on:click={() => onRefresh(device)}
                 disabled={rowBusy[device.mac]?.refresh || rowBusy[device.mac]?.remove}
-                ><span aria-hidden="true">↻</span></button
               >
+                <span aria-hidden="true">↻</span>
+              </button>
               <button
                 class="btn btn-sm btn-outline-warning row-action-btn"
                 title="Reboot this device"
@@ -556,11 +567,12 @@
                 disabled={rowBusy[device.mac]?.refresh ||
                   rowBusy[device.mac]?.remove ||
                   rowBusy[device.mac]?.reboot}
-                >{#if rowBusy[device.mac]?.reboot}<span
+              >
+                {#if rowBusy[device.mac]?.reboot}<span
                     class="spinner-border spinner-border-sm"
                     aria-hidden="true"
-                  ></span>{:else}<span aria-hidden="true">⏻</span>{/if}</button
-              >
+                  ></span>{:else}<span aria-hidden="true">⏻</span>{/if}
+              </button>
               <button
                 class="btn btn-sm btn-outline-danger row-action-btn"
                 title="Delete this device"
@@ -568,8 +580,10 @@
                 on:click={() => onRemove(device)}
                 disabled={rowBusy[device.mac]?.refresh ||
                   rowBusy[device.mac]?.remove ||
-                  rowBusy[device.mac]?.reboot}><span aria-hidden="true">🗑</span></button
+                  rowBusy[device.mac]?.reboot}
               >
+                <span aria-hidden="true">🗑</span>
+              </button>
             </div>
           </td>
         </tr>

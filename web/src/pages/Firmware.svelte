@@ -400,8 +400,9 @@
       class="btn btn-warning text-dark"
       on:click={check}
       disabled={checkStatus.running || installStatus.running}
-      >{checkStatus.running ? 'Checking...' : 'Check Firmware'}</button
     >
+      {checkStatus.running ? 'Checking...' : 'Check Firmware'}
+    </button>
     <button
       class="btn btn-outline-light"
       on:click={openConfirm}
@@ -409,10 +410,11 @@
       title={updateEligibleMacs.length === selectedMacs.length
         ? `Update ${updateEligibleMacs.length} selected device(s)`
         : `Update ${updateEligibleMacs.length} of ${selectedMacs.length} selected (rest have no update on the ${stage} channel)`}
-      >Update {updateEligibleMacs.length}{selectedMacs.length !== updateEligibleMacs.length
-        ? `/${selectedMacs.length}`
-        : ''}</button
     >
+      Update {updateEligibleMacs.length}{selectedMacs.length !== updateEligibleMacs.length
+        ? `/${selectedMacs.length}`
+        : ''}
+    </button>
     <div
       class="btn-group"
       role="group"
@@ -537,8 +539,10 @@
           <td>
             <span
               class={`badge ${genBadgeClass(row.gen, appSettings, row.fwFrozen)}`}
-              title={genTitle(row.gen, row.fwFrozen)}>{genLabel(row.gen, row.fwFrozen)}</span
+              title={genTitle(row.gen, row.fwFrozen)}
             >
+              {genLabel(row.gen, row.fwFrozen)}
+            </span>
           </td>
           <td>
             {#if row.app || row.model}
@@ -572,27 +576,29 @@
               <span
                 class="badge bg-danger ms-1"
                 title={`Last device backup failed: ${row.configBackup.backup_error}`}
-                >backup failed</span
               >
+                backup failed
+              </span>
             {:else if row.configBackup?.backup_created}
               <span
                 class="badge bg-secondary ms-1"
                 title={`Device-side config backup created ${new Date(row.configBackup.backup_created * 1000).toLocaleString()} (read-only)`}
-                >backup</span
               >
+                backup
+              </span>
             {/if}
             {#if row.configBackup?.default_config}
               <span
                 class="badge bg-info text-dark ms-1"
                 title="Custom default config installed — re-applied on factory reset (read-only)"
-                >custom default</span
               >
+                custom default
+              </span>
             {/if}
           </td>
-          <td
-            ><a href={`http://${row.ip}/`} target="_blank" rel="noreferrer noopener">{row.ip}</a
-            ></td
-          >
+          <td>
+            <a href={`http://${row.ip}/`} target="_blank" rel="noreferrer noopener">{row.ip}</a>
+          </td>
           <td>{row.currentVer || '-'}</td>
           <td>
             {#if row.stableVer && row.stableUpdate}
@@ -665,12 +671,12 @@
           {/each}
         </ul>
         <div class="d-flex justify-content-end gap-2">
-          <button class="btn btn-outline-light" on:click={() => (confirmOpen = false)}
-            >Cancel</button
-          >
-          <button class="btn btn-warning text-dark" on:click={confirmAndUpdate}
-            >Update {confirmDevices.length}</button
-          >
+          <button class="btn btn-outline-light" on:click={() => (confirmOpen = false)}>
+            Cancel
+          </button>
+          <button class="btn btn-warning text-dark" on:click={confirmAndUpdate}>
+            Update {confirmDevices.length}
+          </button>
         </div>
       </div>
     </div>

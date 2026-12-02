@@ -30,8 +30,8 @@
     <span class="sa-toggle-knob"></span>
   </span>
   {#if label || $$slots.default}
-    <span class="sa-toggle-label"
-      >{#if label}{label}{:else}<slot />{/if}</span
-    >
+    <span class="sa-toggle-label">
+      {#if label}{label}{:else}<slot />{/if}
+    </span>
   {/if}
 </label>

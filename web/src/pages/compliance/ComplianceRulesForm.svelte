@@ -920,9 +920,9 @@
       />
     </div>
 
-    <button class="btn btn-warning text-dark mt-3" on:click={save} disabled={loading}
-      >Save Compliance</button
-    >
+    <button class="btn btn-warning text-dark mt-3" on:click={save} disabled={loading}>
+      Save Compliance
+    </button>
     {#if saved}<span class="ms-2 text-success">{saved}</span>{/if}
   </div>
 </div>
