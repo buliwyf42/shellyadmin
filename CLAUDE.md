@@ -83,6 +83,30 @@ code 1` plus the tool's own output), and `gh run view --log` refuses while any j
 in progress. Verified on PR #120: API said `success`, log showed the audit reporting GHSA-rgw5-rvv9-x895
 and exiting 1 while the job stayed green — which is the intended behaviour, but is only visible in the log.
 
+### A runtime-dep bump alone can trip the bundle budget — measure before raising it (2026-12-02)
+
+PR #200 (`svelte` 5.57.3 → 5.59.2, two minors of patch fixes, nothing in the release notes about size)
+went red on `check:bundle-size`, not on a test: JS 370.94 kB raw / 102.58 kB gzip against the 365 / 100 kB
+budget. The step names the axis but not the cause, and a budget miss on a pure dependency PR reads like
+"someone added code". Nobody had: `git diff --stat <pr-base> origin/main -- web/src web/package.json` was
+empty, and building both in throwaway worktrees (`npm ci && npm run build && npm run check:bundle-size`)
+gave 359.17 → 370.94 kB raw, 98.35 → 102.58 kB gzip — **+11.8 kB raw / +4.2 kB gzip from the Svelte
+runtime alone**. The fix was the documented one (`docs/DEVELOPMENT.md` §Bundle-size budget): raise
+`BUDGETS.js` to 382 / 106 kB, ~3 % headroom like the earlier bumps, and say why in the comment block of
+`web/scripts/check-bundle-size.mjs`.
+
+Three things that were not obvious:
+- **Attribute before you raise.** Same `web/src`, different lockfile is the only comparison that pins the
+  growth on the dependency. Without it a budget bump can silently absorb a real regression from our code.
+- **Check the sibling PRs that land next to it.** #232 (vite 8.3.8 → 8.4.0, same week) was measured on top
+  of #200 with `npm install --no-save vite@8.4.0 …`, then `npm ci` to restore: 370.90 kB, no change. A
+  budget set on one PR alone can be eaten by the next one.
+- **Pushing a fix onto a Dependabot branch ends Dependabot's rebases of it** — the PR now carries a foreign
+  commit. Both #200 and #232 touch `web/package-lock.json`, so whichever merged second could have hit a
+  conflict nobody would resolve automatically. Checked up front: `git merge-tree --write-tree` of main +
+  #232 + #200 came out clean, and `npm ci` plus all five frontend gates passed on the combined tree. A
+  textually clean lockfile merge is not proof on its own; the `npm ci` is.
+
 ### `gh pr merge --delete-branch` writes to your checkout — that reflog entry is yours (2026-09-12)
 
 `gh` (2.100.0) does not stop at the API call: after merging it checks the base branch out and runs
