@@ -107,6 +107,27 @@ Three things that were not obvious:
   #232 + #200 came out clean, and `npm ci` plus all five frontend gates passed on the combined tree. A
   textually clean lockfile merge is not proof on its own; the `npm ci` is.
 
+### A formatter minor bump reformats 20 files — prove the output is unchanged, and pick a probe that can fail (2026-12-02)
+
+PR #232 (dev-deps group) went red on `format:check`, which runs before tests and build and so hides
+whether anything else is wrong. The cause was `prettier-plugin-svelte` 4.1.1 → 4.2.0, whose only minor
+change is putting an element's content on its own lines instead of hugging `>` and `</` — the plugin
+argues this is safe because Svelte 5 trims whitespace at the start and end of an element. 20 `.svelte`
+files changed (+431 / −347 lines); `git diff -w` does not shrink that, because line breaks moved, so the
+diff alone cannot show the change is cosmetic. The fix is `npx prettier --write .` on the PR branch, then
+the full gate list (`lint`, `format:check`, `test:coverage`, `build`, `check:bundle-size`).
+
+**The release note's claim was checked, not trusted:** `vite build --outDir <elsewhere>` before and after
+the reformat (the "before" from `git checkout -- src` with the reformat saved as a patch) gave
+**byte-identical** bundles (`diff -rq`). That comparison only counts if it can fail, so a deliberate
+template change was built as a positive control.
+
+🩸 **The first control proved nothing.** It added a trailing space before `</span>`, and the bundle came out
+identical. That is exactly the whitespace Svelte 5 trims, so the probe could not tell "the comparison
+works" from "the comparison is blind". The second control added a visible character (`X`), and the bundle
+changed. Only then did "byte-identical" mean something. A positive control has to be a change the system
+under test is known to *keep*. A probe from the same class as the change you are vetting is no control.
+
 ### `gh pr merge --delete-branch` writes to your checkout — that reflog entry is yours (2026-09-12)
 
 `gh` (2.100.0) does not stop at the API call: after merging it checks the base branch out and runs
