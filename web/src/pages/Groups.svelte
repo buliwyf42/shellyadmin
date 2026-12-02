@@ -199,14 +199,16 @@
                 <div class="d-flex justify-content-between align-items-center gap-2">
                   <strong>{group.name}</strong>
                   <div class="d-flex gap-2">
-                    <button class="btn btn-sm btn-outline-light" on:click={() => editGroup(group)}
-                      >Edit</button
-                    >
+                    <button class="btn btn-sm btn-outline-light" on:click={() => editGroup(group)}>
+                      Edit
+                    </button>
                     <button
                       class="btn btn-sm btn-outline-danger"
                       on:click={() => removeGroup(group.name)}
-                      disabled={saving}>Delete</button
+                      disabled={saving}
                     >
+                      Delete
+                    </button>
                   </div>
                 </div>
                 <div class="text-secondary">{group.password ? 'Password stored' : 'HA1 only'}</div>
@@ -257,9 +259,9 @@
         </div>
 
         <div class="d-flex gap-2 flex-wrap">
-          <button class="btn btn-outline-light" on:click={saveGroup} disabled={saving}
-            >Save Group</button
-          >
+          <button class="btn btn-outline-light" on:click={saveGroup} disabled={saving}>
+            Save Group
+          </button>
           <button
             class="btn btn-outline-light"
             on:click={() => {
@@ -268,8 +270,10 @@
               groupHA1 = '';
               groupTags = '';
             }}
-            disabled={saving}>Clear</button
+            disabled={saving}
           >
+            Clear
+          </button>
         </div>
       </div>
     </div>
@@ -281,14 +285,16 @@
         <div class="d-flex justify-content-between align-items-center gap-2 flex-wrap mb-3">
           <h2 class="h5 mb-0">Device Assignments</h2>
           <div class="d-flex gap-2 flex-wrap">
-            <button class="btn btn-sm btn-outline-light" on:click={selectAll} disabled={loading}
-              >All</button
-            >
+            <button class="btn btn-sm btn-outline-light" on:click={selectAll} disabled={loading}>
+              All
+            </button>
             <button
               class="btn btn-sm btn-outline-light"
               on:click={clearSelection}
-              disabled={loading}>None</button
+              disabled={loading}
             >
+              None
+            </button>
           </div>
         </div>
         <div class="d-flex gap-2 align-items-center flex-wrap mb-3">
@@ -301,13 +307,17 @@
           <button
             class="btn btn-outline-light"
             on:click={assignSelected}
-            disabled={saving || selected.size === 0 || !assignGroupName}>Assign Selected</button
+            disabled={saving || selected.size === 0 || !assignGroupName}
           >
+            Assign Selected
+          </button>
           <button
             class="btn btn-outline-light"
             on:click={unassignSelected}
-            disabled={saving || selected.size === 0}>Unassign Selected</button
+            disabled={saving || selected.size === 0}
           >
+            Unassign Selected
+          </button>
           <span class="text-secondary">{selected.size} selected</span>
         </div>
         {#if loading}
@@ -332,15 +342,15 @@
                   {@const groupName = assignments[device.mac] || ''}
                   {@const group = groups.find((item) => item.name === groupName)}
                   <tr>
-                    <td
-                      ><input
+                    <td>
+                      <input
                         type="checkbox"
                         class="form-check-input"
                         checked={selected.has(device.mac)}
                         on:change={(e) =>
                           toggle(device.mac, (e.currentTarget as HTMLInputElement).checked)}
-                      /></td
-                    >
+                      />
+                    </td>
                     <td>{device.name || device.serial || device.mac}</td>
                     <td>{device.ip}</td>
                     <td class="font-monospace">{device.mac}</td>

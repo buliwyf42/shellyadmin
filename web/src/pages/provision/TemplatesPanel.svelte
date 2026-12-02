@@ -49,13 +49,17 @@
           <button
             class="btn btn-sm btn-outline-light"
             on:click={onLoad}
-            disabled={!selectedTemplate}>Load</button
+            disabled={!selectedTemplate}
           >
+            Load
+          </button>
           <button
             class="btn btn-sm btn-outline-danger"
             on:click={onDelete}
-            disabled={!selectedTemplate}>Delete</button
+            disabled={!selectedTemplate}
           >
+            Delete
+          </button>
         </div>
       </div>
     </div>
@@ -70,8 +74,10 @@
             on:click={onRename}
             disabled={!selectedTemplate ||
               !templateName.trim() ||
-              selectedTemplate === templateName.trim()}>Rename</button
+              selectedTemplate === templateName.trim()}
           >
+            Rename
+          </button>
         </div>
       </div>
     </div>
@@ -94,13 +100,17 @@
         <button
           type="button"
           class:is-active={viewMode === 'form'}
-          on:click={() => onSetView('form')}>Form</button
+          on:click={() => onSetView('form')}
         >
+          Form
+        </button>
         <button
           type="button"
           class:is-active={viewMode === 'json'}
-          on:click={() => onSetView('json')}>JSON</button
+          on:click={() => onSetView('json')}
         >
+          JSON
+        </button>
       </div>
     {/if}
   </div>

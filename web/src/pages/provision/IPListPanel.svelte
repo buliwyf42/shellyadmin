@@ -70,13 +70,16 @@
           class="btn btn-sm btn-outline-light"
           on:click={onSelectOnlyEligible}
           disabled={precheckIssues.length === 0 || Boolean(precheckTemplateError)}
-          >Select Only Eligible</button
         >
+          Select Only Eligible
+        </button>
         <button
           class="btn btn-sm btn-outline-light"
           on:click={onCopySkippedIPs}
-          disabled={precheckIssues.length === 0}>Copy Skipped IPs</button
+          disabled={precheckIssues.length === 0}
         >
+          Copy Skipped IPs
+        </button>
         {#if copiedSkipped}
           <span class="badge bg-success">copied</span>
         {/if}
@@ -98,11 +101,11 @@
                 <tr>
                   <td>{issue.ip}</td>
                   <td>{issue.label}</td>
-                  <td
-                    ><span class={`badge ${reasonBadgeClass(issue.category)}`}
-                      >{reasonBadgeText(issue.category)}</span
-                    ></td
-                  >
+                  <td>
+                    <span class={`badge ${reasonBadgeClass(issue.category)}`}>
+                      {reasonBadgeText(issue.category)}
+                    </span>
+                  </td>
                   <td>{issue.reason}</td>
                 </tr>
               {/each}
@@ -141,15 +144,15 @@
           <tbody>
             {#each devices as device (device.mac)}
               <tr>
-                <td
-                  ><input
+                <td>
+                  <input
                     type="checkbox"
                     class="form-check-input"
                     checked={selected.has(device.mac)}
                     on:change={(e) =>
                       onToggle(device.mac, (e.currentTarget as HTMLInputElement).checked)}
-                  /></td
-                >
+                  />
+                </td>
                 <td>{device.ip}</td>
                 <td>{device.name || device.serial || device.mac}</td>
                 <td><span class="badge bg-success">Gen{device.gen}</span></td>

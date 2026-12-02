@@ -59,12 +59,9 @@
                 <td>{device.name || device.serial || device.mac}</td>
                 <td>{device.ip}</td>
                 <td>Gen{device.gen}</td>
-                <td
-                  ><ComplianceBadge
-                    compliant={device.compliant}
-                    issues={device.compliance_issues}
-                  /></td
-                >
+                <td>
+                  <ComplianceBadge compliant={device.compliant} issues={device.compliance_issues} />
+                </td>
               </tr>
             {/each}
           </tbody>

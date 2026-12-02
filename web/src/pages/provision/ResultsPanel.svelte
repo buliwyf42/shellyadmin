@@ -44,11 +44,12 @@
               onError(err);
             }
           }}
-          >Reboot {restartRequiredDevices.length} restart-required device{restartRequiredDevices.length !==
+        >
+          Reboot {restartRequiredDevices.length} restart-required device{restartRequiredDevices.length !==
           1
             ? 's'
-            : ''}</button
-        >
+            : ''}
+        </button>
       {/if}
     </div>
     <div class="table-responsive">
@@ -89,8 +90,10 @@
                         : s.status === 'skipped'
                           ? 'bg-secondary'
                           : 'bg-danger'}"
-                      title={s.detail}>{s.section}</span
+                      title={s.detail}
                     >
+                      {s.section}
+                    </span>
                   {/each}
                 </div>
               </td>
