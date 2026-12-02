@@ -49,8 +49,12 @@ const DIST = path.resolve(HERE, '..', 'dist', 'assets');
 // scan with a phone instead of typing the secret. Measured 351.72 kB
 // raw / 95.24 kB gzip. Bumped budget to leave ~3% headroom; if a
 // future minifier swap shrinks this back down, tighten the floor.
+// v1.5.3 + svelte 5.57.3 → 5.59.2 (PR #200): the Svelte runtime alone
+// added ~11.8 KB raw / ~4.2 KB gzip — web/src unchanged between the two
+// builds (359.17 → 370.94 kB raw, 98.35 → 102.58 kB gzip). vite 8.4.0
+// on top measured the same. Bumped to ~3% headroom again.
 const BUDGETS = {
-  js: { raw: 365 * 1024, gzip: 100 * 1024 },
+  js: { raw: 382 * 1024, gzip: 106 * 1024 },
   css: { raw: 30 * 1024, gzip: 8 * 1024 },
 };
 
