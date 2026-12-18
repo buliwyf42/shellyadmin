@@ -4,8 +4,9 @@
 
 Backend:
 
-- Go 1.25+ (the `go.mod` floor; moved from 1.24 → 1.25 in v0.1.16
-  because gin v1.12.0 pulls `quic-go/quic-go` for HTTP/3). CI and the
+- Go at least the `go.mod` directive — read it there, not here (it moved
+  1.24 → 1.25 in v0.1.16 because gin v1.12.0 pulls `quic-go/quic-go` for
+  HTTP/3, and 1.25 → 1.26 with the dependency group in #115). CI and the
   Docker build run a newer toolchain than the floor — the version lives
   in `docker/Dockerfile` and `.github/workflows/test.yml`, kept in step
   by the `Toolchain sync` check.
