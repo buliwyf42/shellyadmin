@@ -32,14 +32,14 @@ updates:
     groups:
       npm-dev-dependencies:
         dependency-type: development
-        # typescript bumps alone until typescript-eslint supports TS 7 — see CLAUDE.md
+        # typescript bumps alone until typescript-eslint supports TS 7 — see docs/CI-AND-DEPENDENCIES.md
         exclude-patterns:
           - "typescript"
       npm-prod-dependencies:
         dependency-type: production
     ignore:
       # TS 7 breaks @typescript-eslint's peer range (typescript >=4.8.4 <6.1.0).
-      # Drop this once typescript-eslint ships TS 7 support — see CLAUDE.md.
+      # Drop this once typescript-eslint ships TS 7 support — see docs/CI-AND-DEPENDENCIES.md.
       - dependency-name: typescript
         versions: [">=7"]
 

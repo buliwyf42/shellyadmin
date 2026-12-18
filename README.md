@@ -64,7 +64,8 @@ The target architecture is documented in [docs/ARCHITECTURE.md](docs/ARCHITECTUR
 ## Known Issues
 
 Open defects and accepted limitations, so they are found here rather than in
-the field. Details and measurements live in `CLAUDE.md`.
+the field. Details and measurements live in
+[docs/FLEET-OPERATIONS.md](docs/FLEET-OPERATIONS.md).
 
 - **A heavily polled device can be missed by the subnet scan.** Measured on
   one Pro 3EM (`shelly-hz2`): its median answer is 30 ms, but under the burst
@@ -228,7 +229,7 @@ docs                 Architecture, deployment, and ADR documentation
 
 Requirements:
 
-- Go 1.25+ (the `go.mod` floor)
+- Go at least the `go` directive in `go.mod` (the floor)
 - Node 20.19+, 22.13+ or 24+ (the eslint and vite floors; odd-numbered releases are excluded by both)
 
 CI and the Docker build pin newer toolchains than these floors. The versions live in `docker/Dockerfile` and `.github/workflows/test.yml`, which the `Toolchain sync` check keeps in step — read them there rather than from prose.

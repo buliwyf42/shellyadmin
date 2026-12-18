@@ -1,0 +1,614 @@
+# Fleet operations: measurements and traps
+
+Measured behaviour of the production fleet and of ShellyAdmin's scan/refresh/OTA paths against it.
+Moved out of `CLAUDE.md` on 2026-12-18. Device API facts are in [SHELLY-API.md](SHELLY-API.md);
+"above"/"below" in a section here may point into that file. Values carry their measurement date —
+the fleet size, IPs and firmware versions move.
+
+## OTA failures: `premature end of data` — cause UNKNOWN, do not guess again
+
+Fleet OTAs to 2.0.0 fail at random progress percentages with a device-side error:
+
+```
+hos_http_client.cpp: Finished; bytes 326/45056, code 200, status -1: Connection error: -14
+shos_ota.cpp:650     Update failed (DATA_LOSS: ZIP flush error : premature end of data), will not reboot
+```
+
+The device's download from `fwcdn.shelly.cloud` truncates. **The root cause is not known.**
+What is established (2026-07-17):
+
+- **Not the CDN.** The same URL fetched from the LAN returns the full image, 3× in a row:
+  3,814,926 bytes, `Content-Length` matches, valid zip.
+- **Not ShellyAdmin's polling.** Same device (`.129`, RSSI −58), same firmware: failed at 12%
+  while polled every 5s, failed at 37% with no polling at all — identical error both times.
+- **Signal is a factor, not the whole story.** `.59` sits at **−78 dBm** (the device's own
+  roam threshold is −80) and fails early plus times out on ordinary RPCs. But `.129` at
+  −58 dBm fails too.
+- **It is not universal.** `.92` (−50 dBm) completed 0→100% in 2:25 once, and four devices
+  self-updated overnight via Shelly's phased cloud rollout.
+- **Untested lead:** curl on a LAN host could not verify `fwcdn.shelly.cloud`'s certificate
+  ("unable to get local issuer certificate"), which would fit TLS interception somewhere in
+  the path. The devices pin `shelly_cloud.pem`. Unverified.
+
+**A prior version of this section claimed the cause was ShellyAdmin polling the device
+during the download. That was wrong** — it rested on comparing two *different* devices
+(`.92` unpolled vs `.59` polled) and attributing the difference to polling, when `.59` also
+has the worst signal in the fleet and fails unpolled. v0.5.6 shipped that claim in its
+CHANGELOG; v0.5.7 retracted it. If you are tempted to explain these failures from one
+suggestive pair of runs, don't — get the A/B on one device first.
+
+**Gotcha for any future measurement:** the Docker host is multi-homed and the production
+ShellyAdmin reaches the IoT VLAN as **`192.168.211.88`**, polling every device roughly every
+60s. An "unpolled" experiment against the live fleet is not unpolled unless that instance is
+stopped. Check the source IPs in the device log before trusting a result.
+
+**Diagnostic:** `curl -N http://<ip>/debug/log` streams the device's log as plain text over
+HTTP — no config change, no MQTT/websocket detour. It carries `ota_begin` / `ota_progress` /
+`ota_success` / `ota_error` events and the resolved `fwcdn.shelly.cloud` URL, and is by far
+the fastest way to see what an OTA is actually doing.
+
+`FirmwareInstallQuietPeriod` (default 150s) keeps the job off the device between trigger and
+reboot. Keep it — the version cannot change during the download, so polling then buys
+nothing — but it is hygiene, **not** a fix for the failures above.
+
+## 2026-09-23 (2.0.0 → 2.0.1): the persistent failures sat behind the one mesh AP
+
+The first measured cause for part of the `premature end of data` failures above, and the one change
+that removed them. It explains the *persistent* cases, not every abort. Keep it framed that way.
+
+After the first fleet install job, 11 of 46 devices were still on 2.0.0. Two retries, with a reboot of
+every laggard in front of the second (all six back in 17 s, uptime reset), fixed four of them. Three
+devices, `.145`, `.153` and `.64`, stayed stuck or slow. **All three sat on
+`ap-unifi-08 (Küche)`**, a UALR6v2 on firmware 6.7.58. It is the only AP whose UniFi `uplink.type` is
+`wireless`, meshed to `ap-unifi-02 (Living Room)`, while every other AP is wired at 1–2.5 Gbit/s. The
+Shellys report its BSSID as `6a:d7:9a:15:bb:32`, which is not its device MAC `68:d7:9a:45:bb:31`. Map
+BSSID → AP in the controller, not by string match.
+
+| Measurement | Mesh AP active | Kitchen AP disabled, same devices |
+| --- | --- | --- |
+| Ping loss, 40 × 0.25 s | `.145` 22.5 %, `.153` 30 %, `.64` 25 % | `.145` 0 %, `.153` 5 %, `.64` 0 % |
+| `.153` OTA | aborted twice, `Received 1807700 bytes of 3438850` after 4:44 | 100 % in ~1 min |
+| `.145` OTA | stuck at 80 % for 7+ min | 4.0 MB in ~77 s, `Update succeeded` |
+
+On the AP itself: the 2.4 GHz radio (channel 6, where the Shellys live) showed `tx_retries 750` against
+`tx_packets 766`, and the 5 GHz radio carrying the mesh backhaul sat at `cu_total 67`. With the AP
+disabled, all eight of its clients roamed to wired APs, some at weaker RSSI (down to −71), and the
+fleet reached **46 of 46 on 2.0.1**, verified per device via `/shelly`.
+
+🩸 **RSSI was the wrong axis again, and that is the transferable part.** `.232` at −72/−73 dBm on a
+wired AP finished. `.153` at −59 on the mesh AP failed twice. What predicted failure was packet loss
+on the path, which a ten-second `ping -c 40` measures and which `Wifi.GetStatus` does not report at
+all. The 2026-07-17 notes above lean on RSSI (`.59` at −78). Read them with that in mind.
+
+What this does **not** establish:
+- **Not every abort.** Round 1 also lost `.92`, `.207` and `.218` on wired APs, and a plain retry fixed
+  them. Those are still the unexplained intermittent kind.
+- **Not the AP alone.** `.129` and `.139` on the same mesh AP showed 0 % loss and updated first time.
+  The mesh hop makes a weak client link fatal; it does not break every client.
+- **Not the reboot.** Three of six succeeding after reboot + retry has no retry-without-reboot control,
+  and `.153` failed immediately after a fresh reboot. Do not write "reboot before OTA" down as a fix.
+- **Not the TLS-interception lead.** Wired-AP devices download from the same `fwcdn.shelly.cloud` fine,
+  so nothing here argues for it, and the LAN-served `url` route further down would not have helped.
+  The bottleneck was the two radio hops, not the internet path.
+
+🩸 **The install job's `unknown` is not "failed".** Its detail `device still on 2.0.0 after 5 min
+(expected 2.0.1)` also hit `.64`, which was simply slower than the job's patience and reported 2.0.1
+minutes later. Before retrying or diagnosing, read the version on the device.
+
+Operational rule: **before a fleet OTA, check which devices sit on a wirelessly-uplinked AP** (UniFi
+`list_devices` → `uplink.type`), and ping-test those first. Fix or temporarily disable the mesh AP
+rather than retrying into it. As of 2026-09-23 the kitchen AP is disabled. If it comes back, it needs
+a cable.
+
+## The stored IP goes stale silently — `online: true` outlives reachability (2026-09-05)
+
+The Device row's `ip` is written by a **scan**, and nothing re-checks it between scans. When a DHCP lease
+wanders, the row keeps the old address and every later job talks to the wrong host. Measured on
+`shelly-strip4-02`: the firmware job logged `no route to host` for `192.168.211.117` while `/api/devices`
+still reported `online: true`, `last_refresh_error: ""` and a plausible `fw: 2.0.0` — all of it carried
+over from the scan of 2026-09-02. The device was fine the whole time at **`192.168.211.187`**, and Home
+Assistant never noticed because its Shelly entries are zeroconf-sourced and follow the name.
+
+🩸 **So a failing job and a healthy inventory row are not in contradiction here — they are reading
+different clocks.** `online`/`last_seen`/`fw` are scan-time snapshots; only `fw_checked_at` and a job's own
+error text are live. Ground truth for "where is this device now" is mDNS, not the DB:
+
+```bash
+dscacheutil -q host -a name shelly-<name>.local     # macOS; getent hosts on Linux
+curl -s http://<ip>/shelly | jq -c '{name,mac,ver}' # no auth needed for the version
+```
+
+A rescan repairs the row.
+
+**PARTLY FIXED (2026-09-12): the row no longer lies, the IP still is not re-resolved.** Reading the
+code showed the harm was mostly not the stale IP but how a failed check was written:
+`runFirmwareJob` persisted `result.StableVer` / `BetaVer` / `CheckedAt` **unconditionally**, so a
+check against an unreachable device blanked the firmware cache *and* stamped a fresh `fw_checked_at`
+— the row looked freshly verified precisely when nothing had been reached — while reachability was
+never touched at all. That is the whole `online: true` + empty `last_refresh_error` symptom above,
+and it also fed `device_surface.go`, whose bulk actions gate on `Online` and therefore kept firing at
+the dead address. `applyCheckResult` (`internal/services/jobs/firmware_check.go`) now writes the
+cache only on success and records what was actually learned on failure, with `firmware.Result.Unreachable`
+separating silence from a refusal — an auth challenge or lockout proves the device is alive and must
+not count as a miss. Reachability semantics mirror the refresh path: second consecutive silence takes
+it offline.
+
+**v1.4.0 (2026-11-29): a stale IP no longer receives the device's credentials.** The other half of
+the stale-IP problem was security, not bookkeeping: credentials are selected by the row's MAC and sent
+to whatever host now holds its IP. `shellyclient.Options.ExpectedMAC` (set from the row in
+`app_clients.go`) withholds every `Authorization` header until the host's unauthenticated `/shelly`
+reports that MAC; `Probe` never answers a 401 on `/shelly` with credentials. A refresh that finds a
+different MAC at the stored IP records `identity mismatch: … rescan to update the address` on the row
+instead of overwriting it with the other device's data, and provisioning aborts with an `identity`
+section. `ForgetDevice` now deletes the credential-group assignment too (no FK — a later device with
+the same MAC used to inherit it), and `scan_status` flags known MACs on a new address (`ip_changed`,
+`previous_ip`, badge on the Scan page). 🩸 What this does **not** close: Shelly devices have no
+cryptographic identity, so a host that deliberately reports the right MAC is indistinguishable — the
+scan badge is the only signal. Not verified against real hardware.
+
+🩸 **The mDNS re-resolve was deliberately NOT built, and the reason is worth keeping.** Two things
+have to hold before it is worth a line of code, and neither was measured: (1) this deployment runs
+`enable_mdns: false` — the whole mDNS path is switched off, so a re-resolve built on it would be dead
+code here; (2) `scanner.ScanMDNS` browses by raw multicast (`browseMDNS`, own `dnsmessage` packets)
+but then resolves the discovered `.local` name with **`net.DefaultResolver`** — the system resolver —
+and the runtime image is `alpine` + musl with no `nss-mdns`, where `.local` goes to the configured
+unicast DNS and may simply NXDOMAIN. If the mDNS scan path is ever wanted in the container, measure
+that resolve first (`getent hosts shelly-x.local` inside the running container); if it fails, the fix
+is to read the A record out of the mDNS answer that `browseMDNS` already receives, not to add an mDNS
+dependency.
+
+## 🩸 The bulk refresh could not record a failure — every row came out `ok` (fixed 2026-11-30)
+
+Found from one plug showing `power_w: null`. Two defects stacked:
+
+- `probeGen2` discarded the errors of `Shelly.GetConfig` / `Shelly.GetStatus`. A device that answered
+  `/shelly` but timed out on the status call came back with an empty snapshot, and the refresh stored
+  it as a success. Measured on `shelly-plug3-18`: `raw_config` and `raw_status` both length 0,
+  `power_w NULL`, `last_refresh_ok 1`; 1 of 10 direct `GetStatus` calls to the plug timed out after
+  5 s, two more took 3.6 s. Now `Device.ProbeError` (not persisted) carries the failed call and `markIncompleteProbe`
+  keeps the stored row.
+- **The bulk refresh wrote through `UpsertDevices`, the scan-confirm write**, which sets
+  `LastRefreshOK = true`, `LastRefreshError = ""`, `Online = true`, `ConsecutiveMisses = 0` on every
+  row it receives. Everything the refresh loop decided per device — timeouts, auth errors, the v1.4.0
+  identity mismatch, misses — was overwritten before it reached the database. Production after 20,448
+  refresh jobs: 47 of 47 rows `last_refresh_ok 1`, `consecutive_misses 0`, no error text. That is why
+  the switched-off `shelly-strip4-02` read `online: true` on 2026-09-14 (section below). The loop now
+  writes each row with `UpsertDevice`.
+
+🩸 **A write helper named for one caller carries that caller's semantics.** `UpsertDevices` is correct
+for confirming a scan (the slice *is* the found set) and wrong for anything else. The comment in the
+loop said "recorded on the row" while the write erased it. A field that has read `ok` on every row for
+months is not a healthy fleet until a failure has been seen to land. Guarded by
+`TestRefreshKeepsSnapshotWhenGetStatusFails` and `TestRefreshAllRecordsUnreachableDevice`.
+
+**In production (v1.5.2, 2026-11-30):** the first bulk refresh on the new code wrote all 47 rows
+individually, 47 of 47 `ok`, no empty snapshot. No device failed in that run, so the failure branch
+is so far proven only by the tests. It is proven in production once a row shows `last_refresh_ok 0`:
+`SELECT name, last_refresh_error, consecutive_misses, online FROM devices WHERE last_refresh_ok=0`.
+
+**Scan path fixed too (2026-11-30).** The scan job keeps its pending list as JSON, and `ProbeError`,
+`RawConfig` and `RawStatus` were all `json:"-"`. So `confirm_scan` stored an incomplete probe as a good
+row, and it blanked the raw config/status of **every** confirmed device until the next refresh.
+`ProbeError` is now serialized (`probe_error`; API responses use `DeviceListView`, which does not carry
+it), `UpsertDevices` keeps the stored row for an incomplete probe while taking the new IP, and carries
+the stored raw data when the scan brings none. Guarded by
+`TestConfirmScanKeepsRowOnIncompleteProbeAndRawData`. 🩸 A field tagged `json:"-"` is not only hidden
+from the API — it is dropped from every JSON round-trip, including internal ones like a job result.
+
+## 🩸 Three ways the rescan repairs nothing (or breaks something else) — all look like success (2026-09-05)
+
+Repairing the stale row above turned out to be booby-trapped three times over. All three sit in the
+*normal* path, and none of them announces itself.
+
+**(1) `scan_status` serves the PREVIOUS scan's pending list, and it is indistinguishable from a
+fresh one.** No timestamp, no "stale" marker, `running: false` either way. Calling it before
+starting a scan returned 43 devices with `shelly-strip4-02` at its **old** `.117` — confirming that
+list would have written the very defect back into the row that the rescan was supposed to fix. The
+repair tool would have re-introduced the bug and reported success. **Always `start_scan` first and
+re-read `scan_status` afterwards; compare a known-changed field before confirming.**
+
+**(2) `ConfirmScan(macs)` is not "register these" — `UpsertDevices` treats the argument as the
+COMPLETE scan result.** Every existing device *not* in the slice gets `LastRefreshOK=false`,
+`LastRefreshError="refresh timed out"`, `ConsecutiveMisses++`, and at ≥2 misses `Online=false`
+(`internal/db/devices.go:118-132`). So the intuitive move — confirm only the one MAC you came to
+fix — silently marks the other 43 as failing. **The narrow list is the dangerous one here**, the
+inversion of the usual "never run a mass operation without an explicit ID list" rule. Corollary:
+never confirm a scan that found fewer devices than the inventory holds, and count found-vs-total
+before confirming, not after.
+
+**(3) ANY fleet-wide `UpsertDevices` silently discards the firmware-check cache — `ConfirmScan` is just the usual way to trigger one.**
+`UpsertDevices` writes the scan-probed `models.Device` wholesale, and a scan probe does not carry
+`FWAutoUpdate` / `FWCheckedAt` / `FWAvailableStable` / `FWAvailableBeta`. Measured on the successful
+2026-09-05 run: `fw_auto_update` went from **44× `stable` to 43× empty**, the only survivor being the
+one device the confirm did *not* register. Empty means "never read" (see ADR-0009), so the inventory
+afterwards claims auto-update was never configured on the whole fleet — while the devices themselves
+still hold their `Shelly.Update{stage:"stable"}` schedules, unchanged. It is a cache, and
+`firmware_check` repopulates it, but nothing tells the operator to run one.
+
+**FIXED (2026-09-12).** `UpsertDevices` now carries the four `FW*` fields over from the existing
+row, alongside `DeviceNum` / `FirstSeen` — the recommended option, not the "run a firmware check
+afterwards" workaround. **`TLSAllowInsecure` was blanked by the same line and is carried too**: it is
+operator-set and no scan probe reports it, so every confirmed scan silently reset the TLS opt-out.
+The specification was the sibling path — `jobs/refresh.go` had been carrying exactly these five since
+it was written, and only the scan path was missing them; a defect found by comparing two callers of
+the same write, not by reading the failing one. Guarded by
+`TestUpsertDevicesPreservesFirmwareCacheAndTLSOptOut`, which fails on all five without the fix.
+
+**Corollary that only showed up because two sessions overlapped:** the FW cache is **not durable
+state**, it is whatever the last writer left. On 2026-09-05 a *second* session (audit `request_id`
+`b5556e06a73ef975`) ran `start_scan` at 11:12:06 and `confirm_scan` at 11:16:07, five minutes after
+this session's `firmware_check` (`cd5dfe64d61428a7`, 11:13:02) had repopulated 43 of 44 rows — and
+wiped all 44 again. Two lessons: **read `get_logs` filtered on `mcp action` before concluding that
+an unexplained write was yours** (the `request_id` separates actors cleanly, and a `confirm_scan`
+appearing with no preview in front of it is a different client); and **do not treat
+`fw_auto_update` as evidence of configuration** — for that, read `Schedule.List` on the device and
+look for `Shelly.Update` with `origin: "shelly_service"`, which is the durable truth.
+
+Both traps bit on the same run: the 2026-09-05 scan found **42 of 44** (`shelly-strip4-02` was in a
+scheduled power-off window, `shelly-hz2` was missed outright, see below), so it was correctly left
+**unconfirmed** — a confirm would have penalised two healthy rows and still not fixed the IP.
+
+## `shelly-hz2` is missed by the subnet scan — a tail-latency event against the 2 s `scan_timeout` (2026-09-13)
+
+Three consecutive `192.168.211.0/24` scans (2026-09-02, 09-05, 09-12) came back without
+`FC:E8:C0:DB:19:50` / `192.168.211.47`, while its twin `hz1` (`.102`, same `SPEM-003CEBEU63`,
+same subnet) is found every time. Until 2026-09-12 the suspicion pointed at the probe path in
+`internal/core/scanner/scanner.go`. **That is wrong — the scanner is exonerated.**
+
+The measurement that settled it: the *same* `ScanSubnets` code with the *same* production
+parameters (concurrency 64, timeout 2 s), run from a laptop on the same LAN, found **43 devices
+including `.47` in 8 s**. The production container, minutes earlier, found **41 without `.47`
+and took over 45 s** for the identical 254 addresses.
+
+Exonerated, in order, each by its own measurement — **do not re-walk these**:
+
+| Suspect | How it was cleared |
+| --- | --- |
+| Address enumeration | `ExpandCIDR("192.168.211.0/24")` yields 254 addresses and contains `.47` |
+| The "not a Shelly" skip (`mac == "" && gen == 0`) | `/shelly` returns a complete payload: `mac FCE8C0DB1950`, `gen 2`, in 32 ms |
+| Auth | `auth_en: false`; `Shelly.GetDeviceInfo` / `GetConfig` / `GetStatus` all `200` unauthenticated |
+| Reachability from the server | a targeted `refresh_device` from the *same container* succeeded minutes after the sweep missed it (`last_refresh_ok: true`), as did that day's `firmware_check` |
+| The sweep code itself | identical code + parameters find the device reliably from another host |
+| "it is the Ethernet-only devices" | `hz2` is wired with `wifi.status: disconnected`, but so are `hz1` and `pro-3em-workshop` (`.70`), both found every sweep |
+
+What is left is the **latency tail of the device itself**, not the network position — see the
+2026-09-13 measurement below. The 8 s vs 45 s for the same address range is a real difference
+between the two vantage points, but it is not what drops `.47`.
+
+🩸 The transferable part: **"the code is the same" is not "the run is the same".** A sweep is a
+measurement of the network between the scanner and the target, and the scanning host is part of the
+apparatus. Reproducing from a second vantage point separated the two in one run, after two sessions
+had been looking in the wrong file.
+
+**The A/B that was run the same evening — and why its conclusion does not hold:**
+
+| Run | `scan_timeout` | Container | Result |
+| --- | --- | --- | --- |
+| 13:35 | 2 s | v0.6.0, 8 days uptime | 41 found, `.47` **missing** |
+| ~20:10 | 5 s | v1.1.1, minutes old | 44 found, `.47` **present** |
+| ~20:15 | 2 s (restored) | v1.1.1, minutes old | 44 found, `.47` **present** |
+
+🩸 **The trap in that sequence is still worth more than its finding.** Changing `scan_timeout` 2 → 5
+produced exactly the expected result, and concluding "the timeout was it" would have been wrong on
+the evidence available: a redeploy had happened between the 13:35 run and the evening ones, so the
+two measurements differed in **two** variables, not one. **When an experiment confirms your
+hypothesis on the first try, check what else moved since the baseline — and run the A/B/A, not the
+A/B.**
+
+🩸 **But the A/B/A's own conclusion — "at 2 s the fresh container finds it too, so the timeout is
+not the knob" — does not survive either, and the reason is the same class of error one level up:
+every cell in that table has n = 1, and the fault is intermittent at roughly 2 of 3.** Three single
+draws from a coin that lands "found" about a third of the time are consistent with pure chance in
+both directions. **A single run per cell cannot support a conclusion about an intermittent fault —
+not a positive one, and not a negative one.** The "container uptime" successor hypothesis rested
+entirely on those two evening runs.
+
+## 2026-09-13: it is a tail-latency event, measured with a control
+
+Six sweeps in 15 minutes, **nothing changed** (`scan_timeout` 2 s, `scan_concurrency` 64, container
+v1.1.1 at ~15 h uptime, no `confirm_scan`):
+
+| Sweep | Found | `.47` |
+| --- | --- | --- |
+| 1 | 44 | present |
+| 2 | 43 | **missing** |
+| 3 | 43 | **missing** |
+| 4 | 44 | present |
+| 5 | 43 | **missing** |
+| 6 | 42 | **missing** (plus `.218`) |
+
+That settles two things at once. **The uptime hypothesis is dead** — the miss is fully present at
+15 h, minutes after a sweep that found the device — and **the miss rate is high enough (4/6) that
+any future A/B needs n ≈ 6 per cell**, which is the first time this question has had a usable
+baseline.
+
+The mechanism, each step measured:
+
+| Step | Measurement |
+| --- | --- |
+| `.47` carries the highest baseline load in the fleet | 60 s capture of `/debug/log` on both twins: **12 RPC/min on `.47` vs 4 on `.102`** — `.47` is evcc's Verbrauchsmessung, `.102` is not |
+| A Pro 3EM serialises HTTP and degrades under concurrency | 6 parallel `/shelly` GETs, no sweep running: **30 ms single-shot → 1.0–1.1 s max** on all three Pro 3EMs |
+| The sweep probe collides with the 60 s refresh | device log during a sweep: 6 refresh RPCs and 2 sweep RPCs from `192.168.211.88` inside **one second** |
+| The tail crosses the timeout — and only on `.47` | `/shelly` timed from a third host throughout one sweep: `.47` **max 2.078 s**, `.102` **max 1.064 s**; medians identical at **31 ms**, p90 54 vs 50 ms |
+
+`scan_timeout` is **2 s**. `.47`'s tail reaches **2.078 s**; its identical twin under the identical
+sweep tops out at 1.064 s and is never missed. The distributions differ **only** in the tail, which
+is exactly where the timeout sits.
+
+🩸 **This is why every measurement since 2026-09-05 found nothing.** The "`.47` answers in 30 ms"
+figure that anchored the whole investigation is the **median**, and it was never in conflict with
+the miss — the median and the p90 are healthy on the device that drops out. **A timeout is a
+statement about the tail; a median, however many times you repeat it, cannot refute one.** The
+44/44 `curl` sweep of 2026-09-12 measured the same median from the same wrong angle.
+
+🩸 **The probe changed the finding, and that was the confirmation.** Sweep 6 ran while two latency
+loops were hitting the twins, and it lost a **second** device (`.218`). More load → more misses is
+a dose-response, so read the absolute tail figures as *including* this session's own ~12 req/s, not
+as pristine values.
+
+**Measured and rejected** — the three candidates the previous revision listed as unmeasured, all on
+VM 114 during sweeps: neighbour table (`table_fulls 0`, `forced_gc_runs 0`, `unresolved_discards 0`,
+105 entries against `gc_thresh1 128`), conntrack (**1413 of 262144**), fd/sockets (175 sockets
+against a 1024 soft limit). None is saturated. The exhaustion story was wrong.
+
+**What was NOT yet proven at that point**: that raising the budget removes the miss. The decisive
+experiment was `scan_timeout` **2 → 5 s**, then **≥ 6 sweeps** against the 4/6 baseline. It has now
+been run — see below. `scan_concurrency` 64 → 32 is the alternative knob on the same mechanism.
+**Both need the Settings page** (`save_settings` is deliberately absent from the MCP), and that needs
+an interactive login — there is no 1Password item for `shellyadmin.home.lan`, so that step belongs to
+the operator.
+
+## 2026-09-13, same day: the 5 s budget was set and measured — the miss is halved, not gone
+
+The operator set `scan_timeout` **2 → 5 s** via the Settings page. Read back before measuring:
+`scan_timeout 5`, `scan_concurrency` unchanged at **64**, same container (`StartedAt
+2026-09-12T18:04:10Z`, `RestartCount 0`) — **one variable moved**, which is what the 2026-09-12 A/B
+failed to guarantee. Seven sweeps, 14:10–14:24, no `confirm_scan`, no active probing of the twins:
+
+| Sweep | Found | `.47` | Sweep finished within |
+| --- | --- | --- | --- |
+| 1 | 44 | present | ≤ 90 s (not timed) |
+| 2 | 44 | present | — |
+| 3 | 43 | **missing** | — |
+| 4 | 44 | present | ≤ 32 s |
+| 5 | 44 | present | ≤ 27 s |
+| 6 | 43 | **missing** | ≤ 27 s |
+| 7 | 44 | present | ≤ 27 s |
+
+**2 misses in 7, against 4 in 6 at 2 s.** The rate roughly halved, and the device is still missed.
+
+🩸 **Say what that does and does not establish.** Against the baseline read as a *fixed* rate of
+2/3 — which the 09-02 / 09-05 / 09-12 history also supports — P(≤ 2 misses in 7) = 99/2187 ≈ **4.5 %**,
+so the improvement is real at the very edge of significance. Against the baseline read as what it
+actually is, **a six-run sample**, Fisher's exact on 5/7 vs 2/6 hits gives **p ≈ 0.21** — nothing at
+all. **Both readings are honest, and the weaker one is the fairer one**; more sweeps at 5 s cannot
+fix that, because the power is capped by the six-run baseline, not by the new arm. The one outcome
+that would have settled it on this design was **zero** misses in six ((1/3)^6 ≈ 0.14 %), and it did
+not occur. **It did occur on 2026-09-14 — at 10 s / 32, with both knobs moved at once, so it settles
+the comparison against 2 s and nothing about 5 s vs 10 s. See that section before citing this one.**
+
+**The mechanism is now measured directly on the wire, not inferred.** `tcpdump` on VM 114
+(`ens19`, passive, no extra load on the devices) during sweep 7, SYN **and** SYN-ACK:
+
+```
+0.00 -> SYN     :51094      <- the sweep probe
+1.05 -> SYN     :51094      retransmit, unanswered
+2.08 -> SYN     :51094      retransmit, unanswered   (a 2 s budget dies here)
+3.10 -> SYN     :51094
+3.10 <- SYN-ACK :80         handshake completes after 3.10 s
+```
+
+`.47` answered the sweep's **TCP handshake alone** after **3.10 s** — above the old 2 s budget,
+inside the new 5 s one, and that sweep found the device. **This is the single cleanest confirmation
+the whole investigation has produced**: the excursion is where the timeout sits, and the 2.078 s
+figure from the HTTP-level timing was an *underestimate* of it, not the ceiling. In the two sweeps
+that missed, `.47` had connection attempts retransmitting unanswered for **6.3 s and 11.2 s**
+(`.102`, same sweep, same capture: answered on the first SYN). So the remaining misses are the part
+of the tail that reaches past 5 s.
+
+**The feared price did not materialise — and the model behind it was wrong.** Every timed sweep
+finished within ~30 s, against "over 45 s" measured at 2 s on 2026-09-12. Reason, from the same
+captures: of 254 addresses only **105 ever emit a TCP SYN at all**; the other 149 have no ARP answer
+and fail before any HTTP timeout can apply, and of the 105, the ~61 non-Shelly hosts answer on the
+first SYN. **"23 dead addresses × 5 s" was arithmetic over a set that does not reach the timeout.**
+Raising the budget further is therefore close to free, which is the relevant input for the next
+decision — it is the operator's, not the scanner's.
+
+Until the tail is covered, every `ConfirmScan` still costs hz2 an undeserved miss (see trap 2) — now
+with a measured probability of roughly **two in seven** rather than two in three.
+
+🩸 **Method note that outlives this bug: `tcpdump` on the scanning host is the only complete record
+of what a sweep did.** `get_logs` is not (see below), `shellyctl.log` carries no `[scan]` lines at
+all (`grep -c scan` → 0), and `scan_status` reports the *verdict* without the evidence. One passive
+capture answered in a single sweep what eight days of application-level timing could not.
+
+🩸 **Tool trap found while measuring this: `get_logs` is not a complete record of a sweep.** It
+returned no `[scan]` line at all for `.47` from the six sweeps run on 2026-09-13 — neither the
+successes nor the misses — while continuing to serve older `[scan]` lines for the same device from
+the periodic refresh minutes earlier. Those lines are in **neither** `/docker/shellyadmin/shellyctl.log`
+(`grep -c '211\.47'` → **0**) **nor** `docker logs shellyadmin`, so `get_logs` serves some other
+buffer, and it drops entries under sweep load. Mechanism not established — but the operational rule
+is: **the absence of a `[scan]` line in `get_logs` is not evidence that an address was not probed.**
+Ground truth for what a sweep saw is the `pending` list of `scan_status`, nothing else. Two earlier
+sessions could have been misled by this in the opposite direction.
+
+## 2026-09-14: zero misses in six at 10 s / 32 — but two knobs moved, so the cause is not attributable
+
+Read back from `get_settings` before measuring: `scan_timeout` **10** (was 5), `scan_concurrency`
+**32** (was 64). Both were changed by the operator between 09-13 and 09-14, and nothing records why.
+Six sweeps, `start_scan` each time, `scan_status` read only *after* `running: false`, no
+`confirm_scan`, no active probing of the twins:
+
+| Sweep | Found | `.47` |
+| --- | --- | --- |
+| 1-6 | 44 each | **present in all six** |
+
+**0 misses in 6**, against 2 in 7 at 5 s and 4 in 6 at 2 s.
+
+🩸 **This is the outcome the 09-13 section named as decisive — and it still does not decide what the
+previous revision hoped it would.** Against the baseline read as a fixed 2/3 miss rate, `(1/3)^6 ≈
+0.14 %`, and against the 2 s arm directly Fisher's exact gives **p ≈ 0.061 two-tailed** (0.030
+one-tailed): the run is clearly better than 2 s. Against the **5 s** arm it is worth nothing —
+Fisher on 0/6 vs 2/7 gives **p ≈ 0.27**, and `(5/7)^6 ≈ 13 %` of six-sweep runs at the 5 s rate
+would show zero misses by chance. So "10 s fixed what 5 s did not" is exactly the claim this data
+cannot carry.
+
+🩸 **And the attribution is gone regardless of the statistics, because `scan_timeout` AND
+`scan_concurrency` moved together.** Halving the concurrency reduces the self-inflicted load the
+09-13 capture showed colliding with the 60 s refresh; doubling the budget covers more of the tail.
+Either alone could produce this table. **The 2026-09-12 A/B was retracted for this exact reason and
+the same error is now baked into the 10 s arm** — a one-knob run is the only thing that would fix
+it, and nobody has run one. Note this is the *second* time the fix and the measurement were applied
+in the same step; if the budget gets raised again, move one knob.
+
+🩸 **New trap, and it invalidates the yardstick every earlier table in this section used: `found: 44`
+is no longer "all".** The inventory holds **45** devices (`list_devices` → `total: 45`);
+`shelly-strip4-02` (`48:F6:EE:DD:47:8C`, `.187`) is absent from all six `pending` lists while
+`/api/devices` reports it `online: true`. It is **not** a scanner miss and **not** the stale-IP bug
+— verified with a positive control from a host outside the container: `.187` gives no HTTP answer at
+all (`000` after 4 s) and **does not resolve over mDNS**, while `.47` and `.102` answer in ~30 ms and
+`shelly-strip4-01` resolves normally. No HTTP *and* no mDNS, with the controls live, is a powered-off
+device — its documented scheduled power-off window (see the 09-05 note). So the six sweeps found all
+44 *reachable* devices.
+
+**The transferable part: a sweep result is a fraction, and this section spent twelve days writing
+down only the numerator.** `44` meant "complete" on 2026-09-02 and means "one short" on 2026-09-14,
+without either number changing its appearance. Read `list_devices` → `total` in the same run, and say
+"44 of 45, one verifiably powered off" — never a bare count. This also re-arms trap 2 above: a
+`ConfirmScan` on any of these six sweeps would have penalised `strip4-02` for being switched off.
+
+## 2026-09-14/15: the one-knob run at 10 s / 64 — and why its headline number must not be quoted
+
+The missing arm. `scan_concurrency` was set back to **64** with `scan_timeout` left at **10**, so this
+run differs from the 5 s arm in the timeout alone and from the 10 s / 32 arm in the concurrency alone.
+Read back from `get_settings` before the first sweep (`scan_timeout 10`, `scan_concurrency 64`) — and
+read back again after an earlier attempt showed **32**, i.e. the operator's first save had not reached
+the server. **Read the setting back; do not measure on the assumption that a save landed.**
+
+Twelve sweeps, exclusive access, no `confirm_scan`:
+
+| Sweep | 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9 | 10 | 11 | 12 |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| `.47` | ✓ | ✓ | ✗ | ✓ | ✓ | ✓ | ✓ | ✗ | ✗ | ✗ | ✗ | ✗ |
+
+🩸 **6 of 12 is not a rate, and quoting it as one is the mistake this section exists to prevent.**
+The series is **not stationary**: sweeps 1-7 carry **one** miss, sweeps 8-12 carry **five, consecutively**.
+A run of five at the series-wide rate of 0.5 has probability ≈ 3 %, and the break sits cleanly between 7
+and 8. Two supporting observations: **only `.47` degrades** — never a second device in any of the five,
+so a general network or container saturation is ruled out — and `.47` answered **10 of 10** direct probes
+at 30-46 ms immediately afterwards, with the `.102` control identical. The device is healthy at rest;
+the median still cannot see the tail (same lesson as 09-13).
+
+**The most likely cause is the measurement itself.** Thirteen sweeps of 254 addresses at concurrency 64,
+roughly every two minutes for 25 minutes, on top of the 60 s refresh and evcc's 12 RPC/min — and a Pro 3EM
+serialises HTTP (measured 09-13: 6 parallel GETs → 1.0-1.1 s). Cumulative load fits the time course.
+**Not measured** — that needs a `tcpdump` during the late sweeps, which is the obvious next step.
+
+**Consequence for every comparison in this section: arms of different lengths are not comparable.**
+Arm A ran 7 sweeps, the 10 s / 32 arm 6, this one 12. If the miss rate climbs with series length, a
+longer arm partly measures its own length. Restricted to the first seven sweeps — comparable in both
+count and elapsed time:
+
+| Arm | `scan_timeout` | `scan_concurrency` | Misses |
+| --- | --- | --- | --- |
+| A (09-13) | 5 s | 64 | 2 in 7 |
+| B (09-14) | 10 s | 32 | 0 in 6 |
+| C (09-14/15) | 10 s | 64 | 1 in 7 |
+
+Fisher's exact on every pair: **nothing significant** (C vs A and C vs B both p ≈ 1.0). So the one-knob
+run that was supposed to isolate the timeout shows **no timeout effect** — and cannot rule one out either.
+The honest summary is not "10 s does not help" but **"this experimental design cannot answer the question,
+and now we know which variable broke it."** A future run must hold the sweep count, the cadence and the
+elapsed time equal across arms, or interleave the arms rather than running them back to back.
+
+🩸 **Method: `scan_status` cannot tell you whose scan it is reporting, and that cost this session a wrong
+conclusion.** A first attempt at this arm ran while the operator still had the ShellyAdmin UI open. Scans
+have exactly two triggers — `internal/mcp/tools_actions.go` (MCP) and `internal/api/handler_scan_firmware.go`
+(the SPA); there is no scheduler. A foreign scan starting between a `scan_status` read and the next
+`start_scan` produces `scan already running`, which reads exactly like "your own previous sweep is still
+going" — and was misread that way here, discarding a valid sweep and crediting a foreign sweep's miss to
+this series. `ScanStatus()` and `StartScan()` both read `GetLatestJob("scan")`, so they cannot disagree
+about the *same* job; a disagreement means a *new* job appeared. The protocol that survives this:
+**take exclusive access first**, then per sweep `start_scan` → wait → `scan_status` → and use the *next*
+`start_scan` as the freshness proof — if it is rejected, discard that sweep rather than counting it.
+`running: false` is not a freshness proof (see trap 1 above).
+
+**FIXED in v1.2.0 (2026-09-16):** `scan_status` now returns `job_id` and `started_at` — the job row's
+`ID` / `CreatedAt`, passed straight through `jobs.ScanStatus` and `mcp.ScanStatusOutput`. The protocol
+above still holds, but it now has a cheap check instead of a discipline: read `job_id` after
+`start_scan`, and compare it on every poll. A different id means a foreign sweep, and `job_id: 0` means
+no scan job exists at all. Guarded by `TestScanStatusIdentifiesTheJobItDescribes`. **Only true against a
+deployed v1.2.0+** — the fix sat on `main` for a day while the container kept running v1.1.1 and the
+failure mode with it; a merge is not a deploy.
+
+**On the inventory count:** the 09-14 note above cites 45 devices. Do not carry that number forward — a
+hardware swap was in progress during these runs, and the fleet size moves. **The count is a snapshot; the
+ground truth is the comparison against the inventory in the same run** (`list_devices` → `total`), together
+with a reachability check for anything missing. Two devices were legitimately absent across these series —
+one in a scheduled power-off window, one switched off mid-series — and both were confirmed powered off by
+the no-HTTP-plus-no-mDNS control, not assumed.
+
+## 2026-09-25: the stretched run at 10 s / 64 — 1 miss in 15, and the tail is quantised by the kernel
+
+The operator chose **`scan_timeout` 10 s, `scan_concurrency` 64, sweep cadence unchanged** (2026-09-25,
+from four options). That is the arm-C configuration, already live: read back from `get_settings` before
+the first sweep and again after the last (`scan_timeout 10`, `scan_concurrency 64` both times), so this
+run moved **no** knob. What it changed is the design flaw the 09-14/15 section named: arm C ran 13 sweeps
+about two minutes apart and its miss rate climbed with series length. Arm D spaces them **10 minutes**
+apart.
+
+**Fixed before the first sweep (08:40 CEST), not after:** n = 15, 10-minute spacing, no `confirm_scan`,
+no active probing of the twins, per sweep `job_id` + `started_at` + `found` against `list_devices` →
+`total`, passive `tcpdump` on VM 114 (`ens19`, `host .47 and port 80`, SYN and SYN-ACK only).
+Decision rule: **0 misses in 15 → the point is closed** ((5/7)^15 ≈ 0.6 % at the 5 s rate); **≥ 1 miss →
+not fixed**; fewer than 15 valid sweeps → no statement.
+
+Sweeps 08:40–11:02 CEST, jobs 16985–17006 (gaps in the id sequence are other job types — every
+`started_at` matches this run's own `start_scan`), inventory **46**, all 46 reachable throughout:
+
+| Sweep | 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9 | 10 | 11 | 12 | 13 | 14 | 15 |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| `.47` | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✗ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
+| SYNs until SYN-ACK | 4 | 1 | 4 | 4 | 1 | 1 | 1 | 4 | **8** | 6 | 6 | 2 | 1 | 1 | 1 |
+| handshake (s) | 3.09 | 0 | 3.06 | 3.08 | 0 | 0 | 0 | 3.11 | **11.19** | 5.12 | 5.19 | 1.05 | 0 | 0 | 0 |
+
+**1 miss in 15 → by the rule fixed in advance, not fixed.** Against the 2 s baseline (4/6) Fisher gives
+p ≈ 0.011, so 10 s is clearly better than 2 s. Against the 5 s arm (2/7) p ≈ 0.23 — still not
+distinguishable, even with the longer arm. No run in this section has yet separated 5 s from 10 s.
+Unlike arm C, the series did **not** degrade: the one miss is isolated, and sweeps 10–15 are clean.
+The two-minute cadence was the likely cause of arm C's late cluster (still not proven directly).
+
+🩸 **The tail is not continuous — it is quantised by the kernel's SYN retransmit schedule.** In the
+container's network namespace `net.ipv4.tcp_syn_linear_timeouts = 4`, `tcp_syn_retries = 6` (kernel
+7.0.0). The capture shows the SYNs leaving at **0 · 1 · 2 · 3 · 4 · 5 · 7 · 11 s** after the first, and
+`.47` answers *a SYN*, never "late": every handshake above ends within ~10 ms of a retransmit. So the only
+possible handshake times are those steps, and **a `scan_timeout` between two steps is worth exactly as
+much as the lower step**: 10 s buys nothing over 7.2 s, and the miss in sweep 9 answered on the 8th SYN at
+11.19 s — the same 11.2 s figure the 09-13 capture recorded. **The next budget that covers one more
+step is ≥ 12 s**; the step after that is not observed. Whoever tunes this knob should pick it just above a
+step, not a round number.
+
+🩸 **And the SYN loss belongs to the sweep, not to the device.** Across the whole capture (1700
+connections to `.47`, mostly the 30 s refresh plus evcc) only **9** needed ≥ 4 SYNs — and **8 of those 9
+started within 1 s of a sweep's start** (7 sweep probes, one refresh that happened to coincide with
+sweep 5). Outside that first second `.47` answers the first SYN in the overwhelming majority of cases
+(1571 of 1700 connections needed a single SYN). Every sweep probe hits `.47` at its most vulnerable
+moment, because it arrives with the burst. **Not measured:** what in the burst costs the SYNs (candidates:
+the ARP/SYN storm of 254 addresses at concurrency 64 at the sweep's start; `.102` was not in the capture
+filter). This matters for the choice of knob: the timeout treats the symptom step by step, while
+concurrency or a staggered start would act on the cause. That choice belongs to the operator, not this
+section.
+
+**Re-open condition:** the next change is one knob, then again ≥ 15 sweeps 10 min apart, with the capture
+filter widened to `.102` as the positive control. Useful designs: `scan_timeout` **12 s** (tests the step
+argument directly — the prediction is that no 8-SYN miss can occur, only a ≥ 9-SYN one), or
+`scan_concurrency` **32** at 10 s (tests the burst argument).
+
+**Closed by the operator, 2026-09-25 — do not reopen.** After this run the operator set `scan_timeout`
+**12 s** (concurrency 64 unchanged) and stopped the follow-up series after 2 of 15 planned sweeps (both
+found `.47`), in their words: "wir lassen es so und wenn hz2 hin und wieder nicht antwortet dann ist das
+eben so". **There is no measured result for 12 s** — only the step argument above, which predicts the
+11.2 s step is now covered. The occasional miss is accepted residual risk. Practical consequence: before a
+`confirm_scan` that would drop devices, check that `.47` is in `pending`. Re-open only if a miss starts
+having consequences, or if the scanner's probing is reworked for other reasons.
+

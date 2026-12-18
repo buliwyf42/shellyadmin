@@ -17,7 +17,7 @@ If a change pushes beyond that scope, please explain the tradeoff clearly in the
 
 Requirements:
 
-- Go 1.25+ (the floor moved from 1.24 → 1.25 in v0.1.16; gin's HTTP/3 transitive deps require it)
+- Go at least the `go` directive in `go.mod` — read it there (the floor moved 1.24 → 1.25 in v0.1.16 for gin's HTTP/3 deps, and 1.25 → 1.26 with the dependency group in #115)
 - Node 20.19+, 22.13+ or 24+ (the eslint and vite floors; both exclude odd-numbered releases)
 - `golangci-lint` v2 (the project's `.golangci.yml` is v2 syntax — v1 binaries fail to load it). Install the version pinned in the lint step of `.github/workflows/test.yml`: the binary must be built with a Go ≥ the toolchain it analyzes, so an older one panics with `file requires newer Go version` rather than reporting findings.
 

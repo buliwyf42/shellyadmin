@@ -41,7 +41,7 @@ func TestListSupportedMethodsOnClientSortsAndFilters(t *testing.T) {
 	}
 }
 
-// CLAUDE.md flags this as a known Shelly quirk: the device emits
+// docs/SHELLY-API.md flags this as a known Shelly quirk: the device emits
 // non-standard JSON-RPC error code 404 (not -32601) when a method is not
 // available on a particular model. shellyclient.IsMethodNotFound must
 // recognise both. This is the per-package contract: the firmware caller

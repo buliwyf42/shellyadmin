@@ -91,7 +91,7 @@ type Device struct {
 	// build for the same hardware — e.g. a Zigbee or Matter variant. Derived
 	// from RawStatus at GetDevices time (not persisted). nil = none offered.
 	// Read-only: switching to an alt variant is NOT wired — Shelly.Update
-	// exposes no stage/url to select one (see CLAUDE.md firmware section).
+	// exposes no stage/url to select one (see docs/SHELLY-API.md, sys.alt).
 	FWAlt []AltFirmwareVariant `json:"fw_alt,omitempty"`
 	// Provisioning mirrors Shelly.GetStatus → sys.provisioning (secure-
 	// provisioning state, firmware 2.0.0+). Derived from RawStatus; absent

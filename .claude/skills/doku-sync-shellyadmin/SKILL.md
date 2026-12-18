@@ -19,7 +19,7 @@ vollständige aussieht). Volle Ausgabe lesen oder in eine Datei schreiben und `g
 
    `--since=midnight`, nicht `today` (git setzt dort die aktuelle Uhrzeit ein → 0 Treffer).
    Fremde Commits von heute oder fremde Worktrees mit frischem Reflog → parallele Session;
-   nichts löschen/umbenennen, was ihr gehören könnte (CLAUDE.md §„`gh pr merge --delete-branch`").
+   nichts löschen/umbenennen, was ihr gehören könnte (`docs/CI-AND-DEPENDENCIES.md` §„`gh pr merge --delete-branch`").
 
 2. **Lint:** `bash .claude/skills/doku-sync-shellyadmin/lint.sh` — Exit 1 bei Fund. Prüft:
    tote relative `.md`-Links · Backtick-Pfade in Living Docs, die es nicht gibt · ADR-Index ↔
@@ -39,17 +39,21 @@ vollständige aussieht). Volle Ausgabe lesen oder in eine Datei schreiben und `g
 
 4. **Lint sieht keine Wahrheit — diese Stellen von Hand gegen den Code halten**, wenn die Session
    sie berührt hat:
-   - neues MCP-Tool → Liste in CLAUDE.md §MCP (13 read-only / 8 state-changing **mit Namen**),
-     `docs/ARCHITECTURE.md`, `docs/adr/0011-…` (Addendum), README §MCP.
-   - neuer Settings-Knopf → CLAUDE.md-Tabelle „App Settings" (Default/Bounds aus `Normalize()`).
-   - neue Datei mit Schlüsselrolle → CLAUDE.md „Key Files".
+   - neues MCP-Tool → Zahl in CLAUDE.md §Code invariants, Liste **mit Namen** in
+     `docs/ARCHITECTURE.md` §MCP server, `docs/adr/0011-…` (Addendum), README §MCP.
+   - neuer Settings-Knopf → Tabelle „App Settings" in `docs/ARCHITECTURE.md` (Default/Bounds aus `Normalize()`).
+   - neue Datei mit Schlüsselrolle → „Key Files" in `docs/ARCHITECTURE.md`.
    - neue versiegelte Spalte → `RotateSealedColumns` (sonst verwaist sie bei Key-Rotation).
    - neue Endpunkte → ADR-0018 / OpenAPI-Abdeckung.
    - Toolchain-Zahlen **nie als Prosa** in die Doku schreiben — `Toolchain sync` in
-     `.github/workflows/test.yml` ist die Quelle (zweimal veraltet, siehe CLAUDE.md §Architecture).
+     `.github/workflows/test.yml` ist die Quelle (zweimal veraltet, siehe `docs/CI-AND-DEPENDENCIES.md`).
 
-5. **Betriebslektionen in `CLAUDE.md`** (Shelly-Quirks, Fleet-Messungen, Fallen) — Stil der
-   bestehenden Abschnitte: Überschrift mit ISO-Datum, Messwerte mit Messdatum, `🩸` für den
+5. **Betriebslektionen** (Shelly-Quirks, Fleet-Messungen, Fallen): die Langfassung kommt in die
+   passende Datei — `docs/SHELLY-API.md`, `docs/FLEET-OPERATIONS.md`, `docs/CI-AND-DEPENDENCIES.md`,
+   `docs/DEVELOPMENT.md` (Deploy) —, in `CLAUDE.md` nur **eine Zeile** mit Falle, Grund im Halbsatz
+   und Verweis (Ziel: `CLAUDE.md` unter 15 KB, sie wird in jeder Sitzung geladen). Abläufe mit
+   mehreren Schritten werden ein Skill unter `.claude/skills/<name>/SKILL.md`. Stil der
+   Langfassungen: Überschrift mit ISO-Datum, Messwerte mit Messdatum, `🩸` für den
    übertragbaren Teil, **was es NICHT belegt** ausdrücklich. Veraltetes **korrigieren statt
    anhängen**; widerlegte Aussagen als widerlegt markieren, nicht löschen (siehe OTA-Abschnitt).
    Flüchtige Werte (IPs, Gerätezahl, Versionen der Flotte) als **Prüfbefehl** oder mit Datum —
@@ -66,7 +70,7 @@ vollständige aussieht). Volle Ausgabe lesen oder in eine Datei schreiben und `g
    **Release-Doku**, falls released wurde (Ablauf: `docs/DEVELOPMENT.md`): `VERSION` +
    `web/package.json` + Lockfile synchron, CHANGELOG-Kopf `## [X.Y.Z] - YYYY-MM-DD — Untertitel`,
    `roadmap.md` „Recently shipped" / „Now", `plans/README.md` Planned → Shipped.
-   **Merge ≠ Deploy:** läuft der Container die neue Version? (CLAUDE.md §„Deploying a release").
+   **Merge ≠ Deploy:** läuft der Container die neue Version? (Skill `release-deploy`).
 
 7. **README-Zwilling:** Änderung an `README.md` → dieselbe an `README.de.md` (und umgekehrt).
    Bewusste Asymmetrie (z. B. ein Abschnitt nur EN) wird in **beiden** Dateien begründet, sonst
