@@ -37,7 +37,7 @@ type AppSettings struct {
 	// that story and v0.5.7 retracted it: the same device (192.168.211.129) failed
 	// identically with and without polling, both times with the device-side error
 	// "DATA_LOSS: ZIP flush error : premature end of data". See the firmware
-	// section of CLAUDE.md for what is actually known.
+	// section of docs/FLEET-OPERATIONS.md for what is actually known.
 	FirmwareInstallQuietPeriod float64 `json:"firmware_install_quiet_period"`
 	// FirmwareInstallPollInterval is how often the install_job re-queries a
 	// device's reported firmware version once the quiet period above has

@@ -311,7 +311,7 @@ VERSION + `web/package.json` + lockfile bump together on every release. Tag is l
 
 A tag push is not the end of the release — `publish-image` can fail *after* it
 has already pushed and signed (the v0.6.4 Trivy block did exactly that, see
-`CLAUDE.md`). Check the four things the workflow cannot check for you:
+[CI-AND-DEPENDENCIES.md](CI-AND-DEPENDENCIES.md)). Check the four things the workflow cannot check for you:
 
 ```bash
 # 1. which steps actually ran — the run conclusion does not say which half landed
@@ -392,3 +392,68 @@ gh api -X PUT repos/<owner>/<repo>/actions/permissions/workflow \
 ```
 
 Verify with `gh api repos/<owner>/<repo>/actions/permissions/workflow`. After this, future tag pushes auto-publish Releases again. If a release tag has already failed mid-flow, create the Release manually with `gh release create vX.Y.Z --title "vX.Y.Z — subtitle" --notes-file …` — the image and signatures are already in GHCR, only the Release entry is missing.
+
+## Deploying a release to the running container — measured, 2026-09-16 (v1.2.0)
+
+Moved from `CLAUDE.md` on 2026-12-18.
+
+
+A merge is not a deploy. The instance runs a published image, so `main` moving changes nothing
+about it; v1.2.0's fix sat on `main` for a day while the container kept serving v1.1.1 and the
+defect with it.
+
+**For a pure image update, use the container manager's one-step update action** (Dockhand
+`batch_update_containers`), not `down_stack` + `start_stack`. The down/up pair is what
+`docs/DEVELOPMENT.md` used to prescribe and what went wrong on this container on 2026-07-22 — it
+stayed down for minutes and did not come back reliably. The one-step update pulls, recreates and
+starts in one go: measured 2026-09-16, the new container was `running` + `healthy` within ~6 s,
+`RestartCount 0`, ports, caps, bind mount and Traefik labels preserved. `start_stack` on a running
+stack remains a no-op that pulls nothing.
+
+🩸 **Verify against the container's `ImageID`, never the tool's return value and never the
+container's own labels.** `batch_update_containers` returns `{"success": true}` for a no-op as
+readily as for a real swap; it also returns a **new container id**, so keep reading the one it
+names. And the recreated container's `Config.Labels` still advertised
+`org.opencontainers.image.version: v0.6.0` — stale by two releases, as it had been while v1.1.1 ran.
+The chain that actually holds: container `Image` → `list_images` entry with that id → its
+`repoDigests` → the manifest digest GHCR serves for the tag. On 2026-09-16 that was
+`97c0e766…` → `@sha256:bfe15089…` = the digest of both `v1.2.0` and `latest`, image label
+`version: v1.2.0`, `revision: 596b7e95…` (the release commit).
+
+🩸 **The image is not the point — the answer is.** A green build proves the build. Finish with a
+read-only call that exercises the new code: for v1.2.0 that was `scan_status` returning `job_id` /
+`started_at`, absent before the deploy and present after. No scan needs to be started for this.
+For a release with no behaviour change (v1.2.2, 2026-10-06: only the SQLite driver moved), the
+already-connected MCP client was dead (next bullet) and no token was at hand; the public
+`GET /api/setup/status` answered `{"configured":true}` — it reads `admin_credentials` through the
+new binary and driver, which is the change under test. Pick the probe for what the release changed.
+
+🩸 **An MCP client's session dies with the container it was talking to, and the error looks like an
+outage.** After the recreate, every `scan_status` through the already-connected MCP client returned
+`Session terminated` while the server was demonstrably fine (container `healthy`, log line
+`MCP server starting addr 0.0.0.0:8081`). That is a client-side Streamable-HTTP session pointing at
+a process that no longer exists. A fresh HTTP session against the same listener answered immediately.
+**Check the service first — `RestartCount`, health, the startup log — before concluding the deploy
+broke something.**
+
+**Corrected in v1.5.1: "not a fix on the server" was wrong.** The cause was server-side: the listener
+ran the go-sdk Streamable-HTTP handler in session mode, which keeps `Mcp-Session-Id` in memory and
+answers an id from the previous process with `404 session not found`. The desktop client does not
+recover from that (`Upstream handshake changed; restart the MCP client`) and stays dead until the app
+restarts, even while the connector list shows it as `connected`. The listener is now stateless, so
+an already-connected client keeps working across a restart.
+
+**Measured on the v1.5.1 deploy (2026-11-30):** `tools/list` and `tools/call` with an invented
+`Mcp-Session-Id` against the live port → `200`, no session id issued. Then, with the desktop client
+connected to v1.5.1, a container restart on the same image (new process, new PID): the already-connected
+connector answered `list_devices` straight away, no app restart. 🩸 A connector that connected
+**before** the fix stays dead regardless — its session predates the stateless server, so the first
+deploy of v1.5.1 itself still needed one app restart. **Version change measured too (v1.5.1 → v1.5.2,
+2026-11-30):** right after the recreate, `scan_status` through the already-connected connector
+answered, no app restart. The "handshake changed" wording does not mean the client compares
+`serverInfo.version`; stateless holds across releases.
+
+**Release path itself** is `docs/DEVELOPMENT.md`; the one addition from this cut: with the auto-mode
+guard active, a direct release push to `main` is refused as a CI bypass. Routing the release commit
+through a PR (squash, the repo's usual shape) runs the required checks over it and lands the
+same content — strictly stricter than the admin bypass the docs allow, and the better default.

@@ -63,7 +63,8 @@ Die Ziel-Architektur ist in [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) dokumen
 ## Bekannte Probleme
 
 Offene Fehler und bewusst akzeptierte Einschränkungen — damit man sie hier
-findet und nicht erst im Betrieb. Details und Messungen stehen in `CLAUDE.md`.
+findet und nicht erst im Betrieb. Details und Messungen stehen in
+[docs/FLEET-OPERATIONS.md](docs/FLEET-OPERATIONS.md).
 
 - **Ein stark gepolltes Gerät kann vom Subnetz-Scan übersehen werden.**
   Gemessen an einem Pro 3EM (`shelly-hz2`): Der Median liegt bei 30 ms, aber

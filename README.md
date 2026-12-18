@@ -64,7 +64,8 @@ The target architecture is documented in [docs/ARCHITECTURE.md](docs/ARCHITECTUR
 ## Known Issues
 
 Open defects and accepted limitations, so they are found here rather than in
-the field. Details and measurements live in `CLAUDE.md`.
+the field. Details and measurements live in
+[docs/FLEET-OPERATIONS.md](docs/FLEET-OPERATIONS.md).
 
 - **A heavily polled device can be missed by the subnet scan.** Measured on
   one Pro 3EM (`shelly-hz2`): its median answer is 30 ms, but under the burst

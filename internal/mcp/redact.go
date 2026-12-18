@@ -7,7 +7,7 @@ import "shellyadmin/internal/models"
 // MCPToken to services.MCPTokenRedacted; get_template (tools.go) runs the
 // content through backup.RedactTemplateSecrets. Any new tool that returns a type
 // carrying secret material must add its redactor here or inline before
-// the tool ships — see CLAUDE.md "Secret hygiene".
+// the tool ships — see "Secret hygiene" in docs/ARCHITECTURE.md.
 
 // RedactedCredential is the safe shape returned by list_credentials. It
 // deliberately omits Password and HA1 so the bearer-token holder cannot

@@ -319,3 +319,57 @@ The current design intentionally does not include:
 
 - multi-user RBAC
 - public internet hardening beyond sensible defaults for a LAN appliance
+
+## Implementation notes (moved from CLAUDE.md, 2026-12-18)
+
+### Plaintext Password Removed
+
+`SHELLYADMIN_PASS` (plaintext) was removed in **v0.2.0**. v0.0.15 added `_HASH` and started warning on plaintext use; v0.2.0 closed the deprecation window. The argon2id hash/verify in `internal/services/password.go` and the `shellyctl hash-password` subcommand remain — but as of first-run setup (below) `SHELLYADMIN_PASS_HASH` is no longer the *source of truth* for the login, only a one-time import seed.
+
+---
+
+### First-Run Setup — operator login in the DB (ADR-0017)
+
+The operator login (username + argon2id hash) lives in the database, not the environment. See [docs/adr/0017-first-run-setup.md](./adr/0017-first-run-setup.md).
+
+- **Storage**: single-row `admin_credentials` table (migration 031), accessed via `db.{Get,Save,Clear}AdminCredential` and the service helpers in [internal/services/app_auth.go](../internal/services/app_auth.go). NOT in `AppSettings` (which is mirrored to the SPA via `GET /api/settings` — a hash must never go there). The PHC hash is one-way, so it is stored verbatim, NOT secretbox-sealed.
+- **Resolution**: the login handler resolves the credential at request time via `h.adminCredential()` ([internal/api/handler.go](../internal/api/handler.go)) — DB first, then a `cfg.User`/`cfg.PassHash` fallback kept so handler tests that seed `Config` (not the DB) still pass. The TOTP key uses the *resolved* username; the login lockout key is `loginLockKey(resolvedUser, c.ClientIP())` (v1.4.0, `internal/api/handler_auth.go`). 🩸 Keyed on the username alone, any peer could keep the single operator locked out from everywhere: 20 failures once, then one per 15 minutes, because an expired lockout does not reset the counter. Behind a reverse proxy the per-source key needs `SHELLYADMIN_TRUSTED_PROXIES`, otherwise every client is the proxy and the lockout is account-wide again.
+- **Boot ([cmd/shellyctl/main.go](../cmd/shellyctl/main.go))**: the old "panic when `SHELLYADMIN_PASS_HASH` is empty" is GONE. `ImportEnvCredentialOnce(user, passHash)` imports a still-present env hash into the DB exactly once (only when no DB credential exists) — seamless upgrade for existing deployments. With no credential at all the server logs a setup-mode warning and boots anyway.
+- **Setup mode**: no credential ⇒ the SPA renders the public setup screen (`/setup`) gated by `GET /api/setup/status` → `{configured: bool}`. `POST /api/setup` is the **only unauthenticated mutation** — public, rate-limited, one-shot (409 once configured), race-guarded by a service mutex + the single-instance lock. Since v1.4.0 it also rejects cross-site requests (`crossSiteSetupRequest`: `Content-Type: application/json` required, `Sec-Fetch-Site` same-origin/none, `Origin` host = request `Host`) — it has no CSRF token, and a `text/plain` fetch from any page on the LAN used to claim an unconfigured instance. DNS rebinding is not covered.
+- **Change later**: `POST /api/account/credentials` (authenticated, **cookie-only** — a PAT cannot rotate the login that gates it). Verifies the current password, updates, then revokes all sessions (SPA redirects to `/login`). UI: `web/src/pages/settings/AccountCard.svelte`.
+- **Recovery**: `shellyctl reset-auth --force` → `db.ResetAuth` deletes the login row **and** all sessions, PATs, the TOTP row and `login_state` in one transaction (v1.4.0), and prints the counts. It takes effect on a running server too. 🩸 Before v1.4.0 it deleted only the login row: every pre-reset cookie and PAT kept full API access, also in setup mode, and a re-setup under the same username still demanded the old TOTP factor. With `SHELLYADMIN_PASS_HASH[_FILE]` set, the env login is re-imported and setup mode is never reached. This is the forgotten-password path now that env is no longer authoritative.
+- The encryption-key requirement (next section) is unaffected and still enforced — setup mode still needs `SHELLYADMIN_ENCRYPTION_KEY`.
+
+---
+
+### Encryption Key Required (v0.3.0)
+
+S6 from the consolidated review (ADR-0013) closed the encryption-key auto-generation path in v0.3.0. The boot path's `loadEncryptionKey()` in [cmd/shellyctl/main.go](../cmd/shellyctl/main.go) refuses to start when neither `SHELLYADMIN_ENCRYPTION_KEY` nor `SHELLYADMIN_ENCRYPTION_KEY_FILE` is set. v0.2.11 added the deprecation warning; v0.3.0 turned it into a hard error.
+
+Migration recipe for operators upgrading from v0.2.x with an auto-generated `{dataDir}/shellyadmin.key`: copy the file contents to a path outside the data volume (Docker secret, NixOS secret store, sops-encrypted file in the homelab config repo), then set `SHELLYADMIN_ENCRYPTION_KEY_FILE=/path/to/it` in the compose `.env`. The startup error message includes the legacy path when it's detected, so the recovery is one `cat` away.
+
+Threat closed: a volume snapshot exfiltrating both the encrypted credentials in `shellyctl.db` AND the key file sitting next to it — defeated the at-rest encryption entirely. External key management = both halves no longer share a backup boundary.
+
+**Key rotation (v0.5.3)**: `shellyctl rotate-key` re-seals every secretbox blob — credentials, credential groups, TOTP material, the MCP token inside the settings JSON — in ONE transaction (`internal/db/rotate.go` `RotateSealedColumns`). Old key from `SHELLYADMIN_ENCRYPTION_KEY[_FILE]`, new key from `SHELLYADMIN_NEW_ENCRYPTION_KEY[_FILE]`; without `--force` it's a dry run that verifies the old key opens everything. Writes a timestamped DB backup before applying; refuses while a fresh runtime-lock heartbeat exists (live server). Explicit-key seal/open variants: `secretbox.{Seal,Open}StringWithKey`. **A new sealed column anywhere must be added to `RotateSealedColumns`**, or rotation silently leaves it orphaned under the old key. Since v1.4.0 it also re-seals the auto-backup snapshots (`db.RotateSnapshots`, `shellyctl.db.snap-*.sqlite`, opened without migrations); 🩸 before that the retired key still opened every secret in up to 100 snapshot copies on the same volume. Snapshots that fail are listed — they still open with the old key. The pre-rotation `.backup-` file stays under the old key on purpose (rollback).
+
+---
+
+### Single-Instance Constraint (ADR-0015, v0.3.0)
+
+The 030 migration adds a `runtime_locks` table; [internal/services/runtimelock](../internal/services/runtimelock/runtimelock.go) claims the `primary` row at startup, runs a 60s heartbeat, and releases on graceful shutdown. A second container starting against the same SQLite file finds a fresh row and refuses to boot — the error names the foreign hostname/pid + when the row will go stale.
+
+A stale row (5+ minutes without heartbeat — covers `kill -9`'d previous container) is silently overwritten. Operators who don't want to wait the staleness window can run `shellyctl unlock --force` to clear the row manually.
+
+Why: process-local state (rate-limit map, MCP listener, background workers) doesn't replicate across instances. Two containers reading the same DB would double-spawn the firmware-check scheduler, race audit-log retention, and try to re-bind `:8081`. The lock is the explicit door-closer for that misconfiguration.
+
+---
+
+### TOTP 2FA + Personal Access Tokens (Block 4c, v0.3.0)
+
+Two new operator-facing auth surfaces, both built on the existing server-side session store (S5):
+
+**TOTP 2FA (T1)** — operator enrolls a TOTP secret via the Settings UI; subsequent logins require a 6-digit code in addition to the password. RFC 6238 stdlib impl in [internal/services/totp/totp.go](../internal/services/totp/totp.go); 10 single-use backup codes issued at enrollment (sha256-hashed + secretbox-sealed in the DB row); wrong code bumps the same lockout counter as wrong-password. `/api/totp/disable` counts wrong codes on its own key `totp-disable:<user>@<ip>` (v1.4.0); before that it had no bound beyond the 300/min API limit. [internal/api/handler_totp.go](../internal/api/handler_totp.go) drives the `/api/totp/{status,enroll,verify-enroll,disable}` surface.
+
+**Personal Access Tokens (T3)** — bearer-token credentials for headless callers (Home Assistant, cron, scripts) so `/api/*` mutations don't have to fake the cookie + CSRF dance. Token format `pat_<8hex id>_<64hex random>`. Scope catalog (`admin`, `devices:read/write`, `firmware:read/write`, `provision`, `settings:read/write`) gated per-route via `middleware.RequireScope`. Bearer-authed requests skip CSRF (the token IS the proof-of-intent). [internal/services/tokens/tokens.go](../internal/services/tokens/tokens.go) is the orchestration; [internal/middleware/auth.go](../internal/middleware/auth.go) extends RequireAuth to honor the `Authorization: Bearer pat_…` header. PAT-authed callers cannot mint, list, or revoke other PATs (privilege-escalation guard at the handler).
+
+🩸 **A route's scope is not the effect's scope — three parallel paths had to be closed in v1.4.0.** `RequireScope` only sees the route-level string, so: `settings:write` could set `mcp_enabled`/`mcp_token` (all MCP device/firmware tools), `audit_webhook_url` (exfiltrate the admin-only audit log) and `audit_retention_days=1` (prune it); `devices:write` reached `firmware_update`, `ota_revert` and bulk `set_auto_update`. The handlers now check the effect: `adminOnlySettingsChanged` (`internal/api/handler_settings.go`) and `firmwareClassAction` (`internal/api/handler_devices.go`). A new setting that grants authority beyond its scope, or a new device/bulk action with firmware effect, must join those lists. `provision` remains a superset by design (template section `gen2_rpc` reaches any RPC).
