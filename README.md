@@ -229,7 +229,7 @@ docs                 Architecture, deployment, and ADR documentation
 
 Requirements:
 
-- Go 1.25+ (the `go.mod` floor)
+- Go at least the `go` directive in `go.mod` (the floor)
 - Node 20.19+, 22.13+ or 24+ (the eslint and vite floors; odd-numbered releases are excluded by both)
 
 CI and the Docker build pin newer toolchains than these floors. The versions live in `docker/Dockerfile` and `.github/workflows/test.yml`, which the `Toolchain sync` check keeps in step — read them there rather than from prose.

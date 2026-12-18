@@ -231,7 +231,7 @@ docs                 Architektur-, Deployment- und ADR-Dokumentation
 
 Voraussetzungen:
 
-- Go 1.25+ (`go.mod`-Floor)
+- Go mindestens in der Version der `go`-Direktive in `go.mod` (Floor)
 - Node 20.19+, 22.13+ oder 24+ (Floors von eslint und vite; ungerade Releases schließen beide aus)
 
 CI und Docker-Build nutzen neuere Toolchains als diese Floors. Die Versionen stehen in `docker/Dockerfile` und `.github/workflows/test.yml` und werden vom `Toolchain sync`-Check synchron gehalten — dort nachsehen, nicht in der Prosa.
