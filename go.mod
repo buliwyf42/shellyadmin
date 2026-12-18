@@ -3,12 +3,12 @@ module shellyadmin
 go 1.26.10
 
 require (
-	github.com/gin-contrib/sessions v1.1.4
+	github.com/gin-contrib/sessions v1.1.5
 	github.com/gin-gonic/gin v1.12.0
 	github.com/modelcontextprotocol/go-sdk v1.9.1
 	golang.org/x/crypto v0.61.0
 	golang.org/x/mod v0.44.0
-	golang.org/x/net v0.64.0
+	golang.org/x/net v0.65.0
 	gopkg.in/natefinch/lumberjack.v2 v2.2.1
 	modernc.org/sqlite v1.64.0
 )
