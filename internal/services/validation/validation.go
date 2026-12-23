@@ -17,6 +17,7 @@ import (
 	"fmt"
 	"net/url"
 	"regexp"
+	"sort"
 	"strings"
 
 	"shellyadmin/internal/core/provisioner"
@@ -172,7 +173,45 @@ func Template(template map[string]interface{}) error {
 				section, strings.Join(provisioner.KnownTemplateSections(), ", "))
 		}
 	}
+	if path, found := findRedacted(template, ""); found {
+		return fmt.Errorf("%s holds the placeholder %q instead of a value; enter the real value, or restore the template from an export with secrets", path, RedactedMarker)
+	}
 	return nil
+}
+
+// RedactedMarker replaces secret values in redacted exports and in the MCP
+// get_template output. It must never be stored or provisioned: a device would
+// take the publicly known text as its password.
+const RedactedMarker = "[redacted]"
+
+// findRedacted returns the path of the first value equal to RedactedMarker.
+func findRedacted(value interface{}, path string) (string, bool) {
+	switch typed := value.(type) {
+	case map[string]interface{}:
+		keys := make([]string, 0, len(typed))
+		for key := range typed {
+			keys = append(keys, key)
+		}
+		sort.Strings(keys)
+		for _, key := range keys {
+			childPath := key
+			if path != "" {
+				childPath = path + "." + key
+			}
+			if found, ok := findRedacted(typed[key], childPath); ok {
+				return found, true
+			}
+		}
+	case []interface{}:
+		for i, child := range typed {
+			if found, ok := findRedacted(child, fmt.Sprintf("%s[%d]", path, i)); ok {
+				return found, true
+			}
+		}
+	case string:
+		return path, strings.TrimSpace(typed) == RedactedMarker
+	}
+	return "", false
 }
 
 // WebhookURL accepts only absolute http(s) URLs with a host — rejects

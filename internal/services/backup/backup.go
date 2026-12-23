@@ -94,7 +94,7 @@ func New(store Store, groups *credentials.Service, saveSettings func(models.AppS
 
 // redactedMarker replaces secret values in a redacted export. Import treats it
 // as "keep the stored value", so a redacted bundle never overwrites a secret.
-const redactedMarker = "[redacted]"
+const redactedMarker = validation.RedactedMarker
 
 // Export builds a bundle from the persisted settings + templates +
 // credential groups + assignments. includeSecrets=false redacts password /
@@ -169,14 +169,11 @@ func (s *Service) Import(data BackupExport, apply bool) (ImportReport, error) {
 		return ImportReport{}, fmt.Errorf("invalid settings: %w", err)
 	}
 
-	existingNames, err := s.store.ListTemplateNames()
+	existingTemplates, err := s.store.ListTemplates()
 	if err != nil {
 		return ImportReport{}, err
 	}
-	existing := map[string]bool{}
-	for _, name := range existingNames {
-		existing[name] = true
-	}
+	incomingTemplates := map[string]string{}
 
 	report := ImportReport{
 		DryRun:            !apply,
@@ -195,14 +192,24 @@ func (s *Service) Import(data BackupExport, apply bool) (ImportReport, error) {
 		if len(content) > validation.MaxTemplateBytes {
 			return ImportReport{}, fmt.Errorf("template %q exceeds %d bytes", trimmed, validation.MaxTemplateBytes)
 		}
+		current, exists := existingTemplates[trimmed]
+		content, err := restoreTemplateSecrets(content, current)
+		if err != nil {
+			return ImportReport{}, fmt.Errorf("template %q is invalid json", trimmed)
+		}
 		var body map[string]interface{}
 		if err := json.Unmarshal([]byte(content), &body); err != nil {
 			return ImportReport{}, fmt.Errorf("template %q is invalid json", trimmed)
 		}
+		// Rejects a marker that has no stored value to fall back to.
 		if err := validation.Template(body); err != nil {
 			return ImportReport{}, fmt.Errorf("template %q is invalid: %w", trimmed, err)
 		}
-		if existing[trimmed] {
+		if _, duplicate := incomingTemplates[trimmed]; duplicate {
+			return ImportReport{}, fmt.Errorf("duplicate template %q in backup", trimmed)
+		}
+		incomingTemplates[trimmed] = content
+		if exists {
 			report.TemplatesUpdate = append(report.TemplatesUpdate, trimmed)
 		} else {
 			report.TemplatesCreate = append(report.TemplatesCreate, trimmed)
@@ -311,8 +318,8 @@ func (s *Service) Import(data BackupExport, apply bool) (ImportReport, error) {
 	if err := s.saveSettings(data.Settings); err != nil {
 		return ImportReport{}, err
 	}
-	for name, content := range data.Templates {
-		if err := s.store.SaveTemplate(strings.TrimSpace(name), content, ""); err != nil {
+	for name, content := range incomingTemplates {
+		if err := s.store.SaveTemplate(name, content, ""); err != nil {
 			return ImportReport{}, err
 		}
 	}
@@ -357,8 +364,8 @@ func sanitizeTags(tags []string) []string {
 }
 
 func redactTemplateSecrets(content string) string {
-	var body map[string]any
-	if err := json.Unmarshal([]byte(content), &body); err != nil {
+	body, err := decodeTemplate(content)
+	if err != nil {
 		return content
 	}
 	redacted := redactSecretValue(body)
