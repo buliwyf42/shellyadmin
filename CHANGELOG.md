@@ -4,6 +4,17 @@ All notable changes to this project will be documented in this file.
 
 ## [Unreleased]
 
+### Fixed
+
+- **Importing a redacted backup no longer overwrites template passwords with
+  `[redacted]`.** The placeholder was stored as the value, and the next
+  provisioning run with an `auth` section set that publicly known text as the
+  device password. The import now keeps the stored value, as it already did
+  for credential groups, and refuses a template whose secret it does not have.
+- **`[redacted]` is refused as a template value** when a template is saved or
+  provisioned, so a template damaged by an earlier import cannot reach a
+  device. The error names the field; enter the real value once.
+
 ## [1.5.3] - 2026-11-30 — scan confirm keeps device data
 
 ### Fixed
