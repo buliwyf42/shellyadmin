@@ -214,7 +214,7 @@ jobs:
       # (built with 1.26) on the 1.27 stdlib, both with "file requires newer
       # Go version". Bump this in lockstep with go-version above — v2.13.0
       # added go1.27 support (golangci/golangci-lint#6642).
-      - uses: golangci/golangci-lint-action@ba0d7d2ec06a0ea1cb5fa41b2e4a3ab91d21278a # v9
+      - uses: golangci/golangci-lint-action@7ea8a6a1a5d2fe712d3dd4b2c555144a110eb5b6 # v10.0.0
         with:
           version: v2.14.0
 
